@@ -1,0 +1,13 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^renv$
+^renv\.lock$
+^data-raw$
+^Dockerfile$
+^\.dockerignore$
+^app\.R$
+^air\.toml$
+^\.lintr$
+^README\.md$
+^\.github$
+^rsconnect$

@@ -1,0 +1,50 @@
+Package: drpdash
+Type: Package
+Title: Interactive Explorer for Ex Vivo Drug Response Profiles
+Version: 0.1.0
+Authors@R:
+    person("Fabio", "Steffen",
+    email = "fabio.steffen@kispi.uzh.ch",
+    role = c("aut", "cre"),
+    comment = c(ORCID = "0000-0001-8795-2212"))
+Description: A Shiny application to explore drug response profiles (DRP) from a
+    versioned feature table: drug response distributions, group comparisons,
+    volcano plots and rank scatter plots, computed directly from a CSV.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Depends:
+    R (>= 4.1.0)
+Imports:
+    bsicons,
+    bslib (>= 0.9.0),
+    cli,
+    digest,
+    dplyr (>= 1.1.0),
+    DT,
+    ggiraph (>= 0.8.10),
+    ggplot2 (>= 3.5.0),
+    ggrepel,
+    grDevices,
+    htmltools,
+    pins (>= 1.4.0),
+    purrr,
+    RColorBrewer,
+    readr,
+    rlang,
+    scales,
+    shiny (>= 1.8.0),
+    stats,
+    stringr,
+    tibble,
+    tidyselect,
+    utils
+Suggests:
+    chromote,
+    pkgload,
+    shinytest2,
+    testthat (>= 3.0.0),
+    tidyr,
+    withr
+Config/testthat/edition: 3

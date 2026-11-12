@@ -1,0 +1,66 @@
+/* DRP Explorer: small refinements on top of the bslib theme */
+
+.navbar {
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.version-badge {
+  font-weight: 500;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* global sidebar */
+.provenance dl {
+  row-gap: 0.1rem;
+}
+
+.filter-accordion .accordion-button {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.filter-accordion .accordion-body {
+  padding: 0.4rem 0.75rem 0.6rem;
+}
+
+.filter-accordion .shiny-input-container {
+  margin-bottom: 0;
+}
+
+.filter-accordion .checkbox label {
+  font-size: 0.875rem;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+
+/* cards */
+.card-header {
+  font-weight: 600;
+}
+
+.card-header .btn-sm {
+  font-weight: 400;
+  padding: 0.15rem 0.5rem;
+}
+
+/* ggiraph widgets fill their card */
+.girafe_container_std {
+  height: 100%;
+}
+
+.about {
+  min-width: 340px;
+  max-width: 420px;
+}
+
+.about dd {
+  color: var(--bs-secondary-color);
+}

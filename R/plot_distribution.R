@@ -1,0 +1,413 @@
+#' Plot drug response distributions
+#'
+#' @description
+#' Jitter (and box) plot of a drug response metric:
+#'
+#' - `x = drug_name` (default): the distribution of each drug across the
+#'   cohort, sorted by the median of `sort_by`, with selected samples
+#'   highlighted on top.
+#' - `x = <metadata column>`: one or several drugs compared between groups of
+#'   samples (one facet per drug), optionally with significance brackets from
+#'   [compare_groups()].
+#'
+#' Points are \link[ggiraph]{ggiraph} interactive: hovering a point shows the
+#' sample and highlights the same sample in every facet/drug.
+#' @concept plotting
+#'
+#' @param features A \link[tibble]{tibble} as returned by [prepare_features()]
+#' @param .jitter_mask <[`data-masking`][rlang::args_data_masking]> expression
+#' selecting the cohort drawn in the background (jitter and box)
+#' @param .point_mask <[`data-masking`][rlang::args_data_masking]> expression
+#' selecting the samples highlighted in the foreground
+#' @param .drug_mask <[`data-masking`][rlang::args_data_masking]> expression
+#' selecting the drugs
+#' @param x <[`data-masking`][rlang::args_data_masking]> Column on the x-axis
+#' @param metric <[`data-masking`][rlang::args_data_masking]> Metric on the y-axis
+#' @param color_fill <[`data-masking`][rlang::args_data_masking]> Column mapped
+#' to the point color. If `NULL`, background points are gray.
+#' @param sort_by <[`data-masking`][rlang::args_data_masking]> Numeric column whose
+#' median orders the x-axis (only for `x = drug_name`). Defaults to `metric`.
+#' @param label <[`data-masking`][rlang::args_data_masking]> Column used to label
+#' highlighted points
+#' @param selected_labels <[`data-masking`][rlang::args_data_masking]> expression
+#' selecting which highlighted points are labelled. `NULL` draws no labels.
+#' @param palette Palette for color/fill (see [get_hex_colors()])
+#' @param color_fill_name Legend title
+#' @param add_boxplot Boolean indicating whether to add a boxplot of the cohort
+#' @param add_line Boolean indicating whether to connect the highlighted samples
+#' across the x-axis
+#' @param size,alpha Size and transparency of the background points
+#' @param ylimits Numeric vector of the y-axis limits
+#' @param n_levels Maximum number of levels on the x-axis
+#' @param bg_x_var Horizontal jitter of the background points
+#' @param seed Seed of the jitter, so points do not move between renders
+#' @param comparisons Pairs of levels of `x` to test: a list of length-2
+#' character vectors, `"all"` for all pairs, or `NULL` for no brackets
+#' @param stats Precomputed result of [compare_groups()]. Computed from the
+#' background cohort if `NULL` and `comparisons` is given.
+#' @param test,unit,padj_method Passed to [compare_groups()]
+#' @param hide_ns Boolean indicating whether to omit non-significant brackets
+#' @param base_size Base font size
+#'
+#' @return A \link[ggplot2]{ggplot} object
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' features <- load_features()
+#' plot_distribution(features, .drug_mask = drug_name %in% c("Venetoclax", "Dasatinib"))
+#' plot_distribution(
+#'   features,
+#'   .drug_mask = drug_name == "Venetoclax",
+#'   x = diagnosis,
+#'   color_fill = diagnosis,
+#'   comparisons = "all"
+#' )
+#' }
+plot_distribution <- function(
+  features,
+  .jitter_mask = TRUE,
+  .point_mask = FALSE,
+  .drug_mask = TRUE,
+  x = drug_name,
+  metric = norm_logAUC,
+  color_fill = NULL,
+  sort_by = NULL,
+  label = sample_label,
+  selected_labels = NULL,
+  palette = NULL,
+  color_fill_name = NULL,
+  add_boxplot = TRUE,
+  add_line = FALSE,
+  size = 1.8,
+  alpha = 0.6,
+  ylimits = NULL,
+  n_levels = NULL,
+  bg_x_var = 0.2,
+  seed = 123,
+  comparisons = NULL,
+  stats = NULL,
+  test = "wilcox.test",
+  unit = "patient",
+  padj_method = "BH",
+  hide_ns = FALSE,
+  base_size = 12
+) {
+  x_name <- rlang::as_name(rlang::enquo(x))
+  metric_name <- rlang::as_name(rlang::enquo(metric))
+  has_color <- !rlang::quo_is_null(rlang::enquo(color_fill))
+  color_name <- if (has_color) rlang::as_name(rlang::enquo(color_fill))
+  by_drug <- x_name == "drug_name"
+
+  data <- features |>
+    dplyr::filter({{ .drug_mask }}) |>
+    dplyr::filter(!is.na(.data[[metric_name]]), !is.na(.data[[x_name]])) |>
+    dplyr::mutate(
+      .highlight = {{ .point_mask }},
+      .in_cohort = {{ .jitter_mask }},
+      .label = as.character({{ label }}),
+      .data_id = as.character(.data$sid),
+      .tooltip = sprintf(
+        "<b>%s</b><br/>%s<br/>%s: %.3f",
+        esc(.data$sample_descriptor),
+        esc(.data$drug_name),
+        esc(column_label(metric_name)),
+        .data[[metric_name]]
+      )
+    )
+  if (!rlang::quo_is_null(rlang::enquo(selected_labels))) {
+    data <- dplyr::mutate(
+      data,
+      .label = dplyr::if_else(
+        rep_len({{ selected_labels }}, dplyr::n()),
+        .data$.label,
+        ""
+      )
+    )
+  } else {
+    data$.label <- ""
+  }
+  if (nrow(data) == 0) {
+    cli::cli_abort("There is no data available for the selection.")
+  }
+
+  if (by_drug) {
+    sort_name <- if (rlang::quo_is_null(rlang::enquo(sort_by))) {
+      metric_name
+    } else {
+      rlang::as_name(rlang::enquo(sort_by))
+    }
+    order_data <- if (any(data$.highlight)) {
+      data[data$.highlight, ]
+    } else {
+      data[data$.in_cohort, ]
+    }
+    lv <- order_data |>
+      dplyr::group_by(.data$drug_name) |>
+      dplyr::summarise(.m = stats::median(.data[[sort_name]], na.rm = TRUE)) |>
+      dplyr::arrange(.data$.m) |>
+      dplyr::pull(.data$drug_name) |>
+      as.character()
+    data$drug_name <- factor(data$drug_name, levels = lv)
+    data <- dplyr::filter(data, !is.na(.data$drug_name))
+  } else {
+    data[[x_name]] <- droplevels(as.factor(data[[x_name]]))
+  }
+  if (!is.null(n_levels)) {
+    keep <- utils::head(levels(data[[x_name]]), n_levels)
+    data <- data |>
+      dplyr::filter(.data[[x_name]] %in% keep) |>
+      dplyr::mutate("{x_name}" := droplevels(.data[[x_name]]))
+  }
+
+  bg <- data[data$.in_cohort & !data$.highlight, ]
+  cohort <- data[data$.in_cohort, ]
+  sel <- data[data$.highlight, ]
+
+  g <- ggplot2::ggplot(
+    data,
+    ggplot2::aes(x = .data[[x_name]], y = .data[[metric_name]])
+  )
+
+  if (isTRUE(add_boxplot) && nrow(cohort) > 0) {
+    g <- g +
+      ggplot2::geom_boxplot(
+        data = cohort,
+        width = 0.5,
+        coef = 0,
+        outliers = FALSE,
+        fill = "#f5f3f2",
+        alpha = alpha,
+        show.legend = FALSE
+      )
+  }
+
+  jitter <- ggplot2::position_jitter(width = bg_x_var, height = 0, seed = seed)
+  if (has_color) {
+    g <- g +
+      ggiraph::geom_point_interactive(
+        data = bg,
+        mapping = ggplot2::aes(
+          colour = .data[[color_name]],
+          tooltip = .tooltip,
+          data_id = .data_id
+        ),
+        position = jitter,
+        size = size,
+        alpha = alpha,
+        shape = 16
+      )
+  } else {
+    g <- g +
+      ggiraph::geom_point_interactive(
+        data = bg,
+        mapping = ggplot2::aes(tooltip = .tooltip, data_id = .data_id),
+        position = jitter,
+        size = size,
+        alpha = alpha,
+        shape = 16,
+        colour = "gray55"
+      )
+  }
+
+  if (nrow(sel) > 0) {
+    if (isTRUE(add_line)) {
+      g <- g +
+        ggplot2::geom_line(
+          data = sel,
+          mapping = ggplot2::aes(group = .data$sid),
+          colour = "black",
+          linewidth = 0.4
+        )
+    }
+    sel_aes <- if (has_color) {
+      ggplot2::aes(
+        fill = .data[[color_name]],
+        tooltip = .tooltip,
+        data_id = .data_id
+      )
+    } else {
+      ggplot2::aes(tooltip = .tooltip, data_id = .data_id)
+    }
+    sel_params <- list(shape = 21, size = 3.5, stroke = 0.75, colour = "black")
+    if (!has_color) {
+      sel_params$fill <- "#C25539"
+    }
+    g <- g +
+      rlang::exec(
+        ggiraph::geom_point_interactive,
+        data = sel,
+        mapping = sel_aes,
+        show.legend = FALSE,
+        !!!sel_params
+      )
+    if (any(nzchar(sel$.label))) {
+      g <- g +
+        ggrepel::geom_text_repel(
+          data = sel[nzchar(sel$.label), ],
+          mapping = ggplot2::aes(label = .label),
+          size = base_size / 3.5,
+          min.segment.length = 0,
+          max.overlaps = Inf,
+          point.padding = 0,
+          seed = seed
+        )
+    }
+  }
+
+  facet <- !by_drug && dplyr::n_distinct(data$drug_name) > 1
+  if (facet) {
+    g <- g + ggplot2::facet_wrap(ggplot2::vars(.data$drug_name))
+  }
+
+  if (!is.null(comparisons) || !is.null(stats)) {
+    if (by_drug) {
+      cli::cli_warn(
+        "Group comparisons need {.arg x} to be a metadata column; ignoring."
+      )
+    } else {
+      stats <- stats %||%
+        compare_groups(
+          cohort,
+          x = !!rlang::sym(x_name),
+          metric = !!rlang::sym(metric_name),
+          comparisons = if (identical(comparisons, "all")) {
+            NULL
+          } else {
+            comparisons
+          },
+          test = test,
+          unit = unit,
+          padj_method = padj_method
+        )
+      brackets <- significance_brackets(
+        stats,
+        data,
+        x_name,
+        metric_name,
+        hide_ns
+      )
+      if (nrow(brackets) > 0) {
+        g <- g + bracket_layers(brackets, base_size)
+      }
+    }
+  }
+
+  if (has_color) {
+    g <- g +
+      scale_color_fill_custom(
+        data,
+        !!rlang::sym(color_name),
+        palette = palette,
+        color_fill_name = color_fill_name %||% column_label(color_name)
+      )
+  }
+
+  g +
+    ggplot2::coord_cartesian(ylim = ylimits, clip = "off") +
+    ggplot2::labs(x = NULL, y = column_label(metric_name)) +
+    theme_drp(base_size) +
+    rotate_x_text(if (by_drug) 90 else 45)
+}
+
+
+#' Bracket coordinates for group comparisons
+#' @noRd
+significance_brackets <- function(stats, data, x_name, metric_name, hide_ns) {
+  if (is.null(stats) || nrow(stats) == 0) {
+    return(tibble::tibble())
+  }
+  lv <- levels(data[[x_name]])
+  y_range <- diff(range(data[[metric_name]], na.rm = TRUE))
+  step <- 0.08 * ifelse(y_range > 0, y_range, 1)
+  tops <- data |>
+    dplyr::group_by(drug_name = as.character(.data$drug_name)) |>
+    dplyr::summarise(
+      top = max(.data[[metric_name]], na.rm = TRUE),
+      .groups = "drop"
+    )
+
+  stats |>
+    dplyr::filter(
+      !is.na(.data$adj_p_value),
+      !hide_ns | .data$p_signif != "ns"
+    ) |>
+    dplyr::mutate(
+      xmin = match(.data$group1, lv),
+      xmax = match(.data$group2, lv)
+    ) |>
+    dplyr::filter(!is.na(.data$xmin), !is.na(.data$xmax)) |>
+    dplyr::inner_join(tops, by = "drug_name") |>
+    dplyr::group_by(.data$drug_name) |>
+    dplyr::arrange(
+      abs(.data$xmax - .data$xmin),
+      .data$xmin,
+      .by_group = TRUE
+    ) |>
+    dplyr::mutate(y_position = .data$top + step * dplyr::row_number()) |>
+    dplyr::ungroup() |>
+    dplyr::mutate(
+      drug_name = factor(.data$drug_name, levels = levels(data$drug_name)),
+      tick = 0.25 * step,
+      tooltip = sprintf(
+        "%s vs %s<br/>n = %d vs %d<br/>adj. p = %s",
+        esc(.data$group1),
+        esc(.data$group2),
+        .data$n1,
+        .data$n2,
+        format_p(.data$adj_p_value)
+      )
+    )
+}
+
+#' ggplot layers drawing significance brackets
+#' @noRd
+bracket_layers <- function(brackets, base_size) {
+  list(
+    ggplot2::geom_segment(
+      data = brackets,
+      mapping = ggplot2::aes(
+        x = xmin,
+        xend = xmax,
+        y = y_position,
+        yend = y_position
+      ),
+      inherit.aes = FALSE,
+      linewidth = 0.4
+    ),
+    ggplot2::geom_segment(
+      data = brackets,
+      mapping = ggplot2::aes(
+        x = xmin,
+        xend = xmin,
+        y = y_position,
+        yend = y_position - .data$tick
+      ),
+      inherit.aes = FALSE,
+      linewidth = 0.4
+    ),
+    ggplot2::geom_segment(
+      data = brackets,
+      mapping = ggplot2::aes(
+        x = xmax,
+        xend = xmax,
+        y = y_position,
+        yend = y_position - .data$tick
+      ),
+      inherit.aes = FALSE,
+      linewidth = 0.4
+    ),
+    ggiraph::geom_text_interactive(
+      data = brackets,
+      mapping = ggplot2::aes(
+        x = (xmin + xmax) / 2,
+        y = y_position,
+        label = .data$p_signif,
+        tooltip = .data$tooltip
+      ),
+      inherit.aes = FALSE,
+      vjust = -0.2,
+      size = base_size / 3.2
+    )
+  )
+}

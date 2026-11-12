@@ -1,0 +1,19 @@
+file: features.csv
+file_size: 3084954
+pin_hash: 98194e28ac618960
+type: file
+title: DRP feature table
+description: One row per sample x drug x plate; see feature_spec().
+tags: ~
+urls: ~
+created: 20261112T062240Z
+api_version: 1
+user:
+  version: 1.0.0
+  notes: Initial release (2025-10-16 export).
+  source: features.csv
+  sha256: 801d2766863aa874f5f22b92cc826ec7c5591b4264c224057bec6bbf5507ab5e
+  n_rows: 26893
+  n_patients: 332
+  n_samples: 370
+  n_drugs: 159
