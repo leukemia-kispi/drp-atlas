@@ -7,6 +7,11 @@ test_that("the app loads and the views are linked", {
     is.null(tryCatch(chromote::find_chrome(), error = function(e) NULL)),
     "Chrome not found"
   )
+  # the app entry point is only in the source tree, not the built package
+  skip_if_not(
+    file.exists(testthat::test_path("../../app.R")),
+    "app.R not available"
+  )
 
   app <- shinytest2::AppDriver$new(
     testthat::test_path("../.."),

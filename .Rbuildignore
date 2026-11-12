@@ -2,7 +2,6 @@
 ^\.Rproj\.user$
 ^renv$
 ^renv\.lock$
-^data-raw$
 ^Dockerfile$
 ^\.dockerignore$
 ^app\.R$

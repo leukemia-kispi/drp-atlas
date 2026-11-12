@@ -15,14 +15,16 @@ mod_rank_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_sidebar(
     fillable = TRUE,
+    border = FALSE,
+    bg = "transparent",
+    fg = "#1d1d1f",
+    class = "page-layout",
     sidebar = bslib::sidebar(
-      title = "Rank scatter",
       width = 300,
-      shiny::radioButtons(
+      class = "page-sidebar",
+      segmented_input(
         ns("mode"),
-        NULL,
-        choices = c("One sample" = "sample", "One drug" = "drug"),
-        inline = TRUE
+        c("Sample" = "sample", "Drug" = "drug")
       ),
       shiny::conditionalPanel(
         "input.mode == 'sample'",
@@ -32,6 +34,11 @@ mod_rank_ui <- function(id) {
           "Sample",
           choices = NULL,
           options = list(placeholder = "Search samples")
+        ),
+        shiny::selectInput(
+          ns("color_sample"),
+          "Color by",
+          choices = color_choices(none = "Response (quadrant)", meta = FALSE)
         )
       ),
       shiny::conditionalPanel(
@@ -43,7 +50,12 @@ mod_rank_ui <- function(id) {
           choices = NULL,
           options = list(placeholder = "Search drugs")
         ),
-        shiny::selectInput(ns("color"), "Color by", choices = meta_choices()),
+        shiny::selectInput(
+          ns("color"),
+          "Color by",
+          choices = color_choices(none = NULL),
+          selected = "norm_logAUC"
+        ),
         shiny::selectizeInput(
           ns("highlight"),
           "Highlight samples",
@@ -60,47 +72,73 @@ mod_rank_ui <- function(id) {
         "Metric",
         choices = metric_choices(c("norm_logAUC", "logEC50"))
       ),
-      shiny::radioButtons(
-        ns("reference"),
-        "Rank against",
-        choices = c("Full dataset" = "dataset", "Filtered cohort" = "cohort")
+      shiny::conditionalPanel(
+        "input.mode == 'drug' || input.color_sample != ''",
+        ns = ns,
+        shiny::selectInput(
+          ns("palette"),
+          "Palette",
+          choices = palette_choices(),
+          selected = "orange_violet"
+        )
       ),
-      shiny::sliderInput(
-        ns("qx"),
-        "Rank threshold",
-        min = 0,
-        max = 1,
-        value = 0.25,
-        step = 0.05
-      ),
-      shiny::sliderInput(
-        ns("qy"),
-        "Metric threshold",
-        min = 0,
-        max = 1,
-        value = 0.5,
-        step = 0.05
+      bslib::accordion(
+        open = FALSE,
+        class = "options-accordion",
+        bslib::accordion_panel(
+          "Options",
+          icon = bsicons::bs_icon("sliders"),
+          shiny::radioButtons(
+            ns("reference"),
+            "Rank against",
+            choices = c(
+              "Full dataset" = "dataset",
+              "Filtered cohort" = "cohort"
+            )
+          ),
+          shiny::numericInput(
+            ns("qx"),
+            "Rank threshold",
+            value = 0.25,
+            min = 0,
+            max = 1,
+            step = 0.01
+          ),
+          shiny::numericInput(
+            ns("qy"),
+            "Metric threshold",
+            value = 0.5,
+            step = 0.01
+          ),
+          figure_inputs(ns)
+        )
       )
     ),
     bslib::card(
       full_screen = TRUE,
       bslib::card_header(
-        class = "d-flex justify-content-between align-items-center",
-        shiny::textOutput(ns("title"), inline = TRUE),
+        class = "d-flex justify-content-between align-items-start gap-3",
+        shiny::div(
+          shiny::textOutput(ns("title"), inline = TRUE),
+          shiny::uiOutput(ns("summary"))
+        ),
         download_buttons(ns, table = TRUE)
       ),
       bslib::card_body(
         ggiraph::girafeOutput(ns("plot"), height = "100%"),
         min_height = 440
       ),
-      bslib::card_footer(
-        class = "small text-body-secondary",
-        shiny::textOutput(ns("hint"), inline = TRUE)
-      )
+      bslib::card_footer(shiny::textOutput(ns("hint"), inline = TRUE))
     ),
-    bslib::card(
-      bslib::card_header(shiny::textOutput(ns("table_title"), inline = TRUE)),
-      DT::DTOutput(ns("table"))
+    bslib::accordion(
+      open = FALSE,
+      class = "stats-accordion",
+      bslib::accordion_panel(
+        shiny::textOutput(ns("table_title"), inline = TRUE),
+        value = "table",
+        icon = bsicons::bs_icon("table"),
+        DT::DTOutput(ns("table"))
+      )
     )
   )
 }
@@ -152,7 +190,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
       } else {
         round(stats::median(values, na.rm = TRUE), 1)
       }
-      shiny::updateSliderInput(
+      shiny::updateNumericInput(
         session,
         "qy",
         label = sprintf("%s threshold", column_label(input$metric)),
@@ -197,10 +235,16 @@ mod_rank_server <- function(id, features, cohort, meta) {
         shiny::req(input$sample)
         sid_sel <- as.integer(input$sample)
         plot_scatter(
+          base_size = fig()$font,
+          base_family = fig()$family,
           ranked(),
           .point_mask = sid == !!sid_sel,
           x = rank,
           y = !!metric,
+          color_fill = !!(if (nzchar(input$color_sample %||% "")) {
+            rlang::sym(input$color_sample)
+          }),
+          palette = if (nzchar(input$color_sample %||% "")) input$palette,
           label = drug_name,
           selected_labels = rank < !!input$qx & !!metric < !!input$qy,
           data_id = drug_name,
@@ -213,12 +257,15 @@ mod_rank_server <- function(id, features, cohort, meta) {
         shiny::req(input$drug)
         highlight <- as.integer(input$highlight)
         plot_scatter(
+          base_size = fig()$font,
+          base_family = fig()$family,
           ranked(),
           .point_mask = drug_name == !!input$drug,
           .selected_mask = sid %in% !!highlight,
           x = rank,
           y = !!metric,
           color_fill = !!rlang::sym(input$color),
+          palette = input$palette,
           label = sample_label,
           selected_labels = sid %in% !!highlight,
           data_id = sid,
@@ -230,10 +277,12 @@ mod_rank_server <- function(id, features, cohort, meta) {
       }
     })
 
+    fig <- figure_size(input, shiny::reactive(list(width = 6.5, height = 4)))
+
     output$plot <- ggiraph::renderGirafe(as_girafe(
-      plot(),
-      width = 7.5,
-      height = 4.8,
+      plot() + theme_app(),
+      width = fig()$width,
+      height = fig()$height,
       selection = "single"
     ))
 
@@ -256,7 +305,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
     }) |>
       shiny::bindEvent(input$plot_selected)
 
-    output$title <- shiny::renderText({
+    output$title <- shiny::renderText(quiet({
       if (sample_mode()) {
         s <- sample_table(cohort())
         sprintf(
@@ -266,63 +315,95 @@ mod_rank_server <- function(id, features, cohort, meta) {
       } else {
         sprintf("%s across samples", input$drug)
       }
-    })
-    output$hint <- shiny::renderText({
+    }))
+    output$hint <- shiny::renderText(quiet({
       if (sample_mode()) {
-        "Labelled: drugs below both thresholds (strong and relatively strong response). Click a drug to see it across samples."
+        "Click a drug to see it across samples."
       } else {
         "Click a sample to see its response to all drugs."
       }
+    }))
+
+    # rank_<metric> is the dataset-wide rank; ranks within the filtered
+    # cohort get their own name
+    rank_column <- shiny::reactive({
+      paste0("rank_", input$metric, if (input$reference == "cohort") "_cohort")
     })
 
-    table <- shiny::reactive({
+    # values of the plot with the dataset's column names (CSV export)
+    export <- shiny::reactive({
       shiny::req(input$qx, input$qy)
       metric <- input$metric
-      if (sample_mode()) {
-        ranked() |>
-          dplyr::filter(
-            .data$sid == as.integer(input$sample),
-            !is.na(.data[[metric]])
-          ) |>
-          dplyr::transmute(
-            Drug = as.character(.data$drug_name),
-            "{column_label(metric)}" := .data[[metric]],
-            Rank = .data$rank,
-            Sensitive = .data$rank < input$qx & .data[[metric]] < input$qy
-          ) |>
-          dplyr::arrange(.data$Rank)
+      d <- if (sample_mode()) {
+        dplyr::filter(ranked(), .data$sid == as.integer(input$sample))
       } else {
-        ranked() |>
-          dplyr::filter(
-            .data$drug_name == input$drug,
-            !is.na(.data[[metric]])
-          ) |>
-          dplyr::transmute(
-            Sample = .data$sample_descriptor,
-            "{column_label(metric)}" := .data[[metric]],
-            Rank = .data$rank,
-            Sensitive = .data$rank < input$qx & .data[[metric]] < input$qy
-          ) |>
-          dplyr::arrange(.data$Rank)
+        dplyr::filter(ranked(), .data$drug_name == input$drug)
       }
+      d <- dplyr::filter(d, !is.na(.data[[metric]]))
+      rank_name <- rank_column()
+      d |>
+        dplyr::select(-dplyr::any_of(METRIC_COLUMNS)) |>
+        export_features() |>
+        dplyr::mutate(
+          "{metric}" := d[[metric]],
+          "{rank_name}" := d$rank,
+          sensitive = d$rank < input$qx & d[[metric]] < input$qy
+        ) |>
+        dplyr::arrange(.data[[rank_name]])
     })
-    output$table_title <- shiny::renderText(
+
+    # on-screen table
+    table <- shiny::reactive({
+      e <- export()
+      metric <- input$metric
+      first <- if (sample_mode()) {
+        list(Drug = e$drug_name)
+      } else {
+        list(Sample = e$fqid)
+      }
+      tibble::tibble(
+        !!!first,
+        "{column_label(metric)}" := e[[metric]],
+        Rank = e[[rank_column()]],
+        Sensitive = e$sensitive
+      )
+    })
+    output$table_title <- shiny::renderText(quiet(
       if (sample_mode()) {
         "Drugs ranked for this sample"
       } else {
         "Samples ranked for this drug"
       }
-    )
-    output$table <- DT::renderDT(stats_table(table()))
+    ))
+    output$table <- DT::renderDT(quiet(stats_table(table())))
+
+    output$summary <- shiny::renderUI(quiet({
+      t <- table()
+      unit <- if (sample_mode()) "drugs" else "samples"
+      kpis <- list(
+        Tested = list(nrow(t), unit),
+        Sensitive = list(sum(t$Sensitive), "below both thresholds"),
+        `Median rank` = round(stats::median(t$Rank), 2)
+      )
+      if (!sample_mode() && length(input$highlight) > 0) {
+        s <- sample_table(cohort())
+        idx <- match(input$highlight, as.character(s$sid))
+        ranks <- t$Rank[match(s$sample_label[idx], t$Sample)]
+        kpis$`Highlighted rank` <- list(
+          paste(round(ranks, 2), collapse = " / "),
+          paste(s$sample_label[idx], collapse = " / ")
+        )
+      }
+      rlang::exec(kpi_line, !!!kpis)
+    }))
 
     register_downloads(
       output,
       plot = plot,
       meta = meta,
       prefix = "rank_scatter",
-      table = table,
-      width = 9,
-      height = 6
+      table = export,
+      size = fig
     )
   })
 }

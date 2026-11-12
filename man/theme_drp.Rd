@@ -4,10 +4,15 @@
 \alias{theme_drp}
 \title{Publication ggplot2 theme}
 \usage{
-theme_drp(base_size = 12)
+theme_drp(base_size = 12, border_width = 0.5, base_family = "")
 }
 \arguments{
 \item{base_size}{Base font size}
+
+\item{border_width}{Line width of the panel border, facet strips and axis
+ticks}
+
+\item{base_family}{Font family, e.g. \code{"Arial"}; \code{""} uses the device default}
 }
 \value{
 A ggplot2 theme

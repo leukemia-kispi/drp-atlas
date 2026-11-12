@@ -26,7 +26,7 @@ test_that("prepare_features encodes metadata", {
   expect_equal(levels(f$disease_stage), c("Initial diagnosis", "1st relapse"))
   expect_equal(utils::tail(levels(f$subtype), 1), "Unspecified")
   expect_false(anyNA(f$subtype))
-  expect_equal(f$sample_label[1], "S0101")
+  expect_equal(f$sample_label[1], "B-0001.0101-D")
 })
 
 test_that("filter_features keeps selected levels and ignores absent columns", {
@@ -40,4 +40,29 @@ test_that("calculate_rank ranks non-responders among themselves", {
   tbl <- tibble::tibble(drug_name = "A", norm_logAUC = c(0.2, 0.5, 0.8, 1, 1))
   r <- calculate_rank(tbl)
   expect_equal(r$rank_norm_logAUC, c(1 / 3, 2 / 3, 1, 1, 1))
+})
+
+test_that("compute_patient_sample_descriptor follows the patient-sample format", {
+  expect_equal(
+    compute_patient_sample_descriptor(
+      c(25, 31, 7, 1),
+      c(21, 40, 9, 2),
+      c("BCP-ALL", "T-ALL", "AML", "T-LBL"),
+      c("Initial diagnosis", "2nd relapse", "Higher relapse", "1st relapse")
+    ),
+    c("B-0025.0021-D", "T-0031.0040-R2", "M-0007.0009-R2+", "O-0001.0002-R1")
+  )
+})
+
+test_that("export_features keeps the CSV column names and order", {
+  f <- fake_features()
+  out <- export_features(f, highlight = f$sid[1])
+  csv <- names(feature_spec()$cols)
+  expect_equal(
+    names(out),
+    c("pid", "sid", "fqid", setdiff(csv, c("pid", "sid")), "highlighted")
+  )
+  expect_false(any(out$diagnosis == NA_LEVEL, na.rm = TRUE))
+  expect_type(out$drug_name, "character")
+  expect_equal(sum(out$highlighted), sum(f$sid == f$sid[1]))
 })

@@ -15,11 +15,14 @@ import_features(
 \arguments{
 \item{file}{Path to the feature CSV}
 
-\item{version}{Semantic version label of the release, e.g. \code{"1.1.0"}}
+\item{version}{Semantic version label of the release, e.g. \code{"1.1.0"}.
+Must be greater than the latest stored version.}
 
 \item{notes}{Character string describing what changed in this release}
 
-\item{board}{A pins board (see \code{\link[=board_features]{board_features()}})}
+\item{board}{A pins board (see \code{\link[=board_features]{board_features()}}). To release a version
+with the app, use the board in the package source,
+\code{board_features("inst/board")}.}
 
 \item{name}{Name of the pin}
 }
@@ -31,5 +34,26 @@ Validate a feature CSV and store it unchanged as a new, immutable version
 of the \code{features} pin. Every version carries a semantic version label,
 release notes and the SHA-256 of the file so that a figure can always be
 traced back to the exact data it was drawn from.
+
+Bump the version following semantic versioning:
+\itemize{
+\item major: columns renamed or removed, or metric definitions changed
+\item minor: samples or drugs added
+\item patch: corrections of individual values or metadata
+}
+}
+\examples{
+\dontrun{
+# from the package root
+pkgload::load_all()
+board <- board_features("inst/board")
+import_features(
+  "path/to/features.csv",
+  version = "1.1.0",
+  notes = "Added 40 relapse samples",
+  board = board
+)
+list_feature_versions(board)
+}
 }
 \concept{data}

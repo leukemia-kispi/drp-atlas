@@ -33,6 +33,31 @@ test_that("plot_distribution orders drugs by median response", {
   expect_equal(levels(g$data$drug_name), names(sort(medians)))
 })
 
+test_that("plot_distribution can order drugs by the highlighted samples", {
+  f <- fake_features()
+  sel <- f[f$sid == 101, ]
+  by_sel <- tapply(sel$norm_logAUC, as.character(sel$drug_name), stats::median)
+  g <- plot_distribution(
+    f,
+    .point_mask = sid == 101,
+    sort_samples = "highlighted"
+  )
+  expect_equal(
+    utils::head(levels(g$data$drug_name), length(by_sel)),
+    names(sort(by_sel))
+  )
+  # without highlighted samples the cohort is used
+  g0 <- plot_distribution(
+    f,
+    .point_mask = sid == 0,
+    sort_samples = "highlighted"
+  )
+  expect_equal(
+    levels(g0$data$drug_name),
+    levels(plot_distribution(f)$data$drug_name)
+  )
+})
+
 test_that("plot_volcano and plot_scatter build", {
   f <- fake_features()
   expect_buildable(plot_volcano(
@@ -60,4 +85,70 @@ test_that("discrete colors are stable across filters", {
   all <- scale_color_fill_custom(f, diagnosis)[[1]]
   sub <- scale_color_fill_custom(f[f$diagnosis == "T-ALL", ], diagnosis)[[1]]
   expect_equal(all$palette(2)[["T-ALL"]], sub$palette(2)[["T-ALL"]])
+})
+
+test_that("plot_distribution limits drugs to the most sensitive or resistant", {
+  f <- fake_features()
+  medians <- sort(tapply(
+    f$norm_logAUC,
+    as.character(f$drug_name),
+    stats::median
+  ))
+  g <- plot_distribution(f, n_levels = 2)
+  expect_equal(levels(g$data$drug_name), names(medians)[1:2])
+  g <- plot_distribution(f, n_levels = 2, decreasing = TRUE)
+  expect_equal(levels(g$data$drug_name), rev(names(medians))[1:2])
+})
+
+test_that("plots can be colored by a metric", {
+  f <- fake_features()
+  expect_buildable(plot_distribution(
+    f,
+    color_fill = logEC50,
+    .point_mask = sid == 101
+  ))
+  expect_buildable(plot_scatter(
+    f,
+    .point_mask = drug_name == "DrugA",
+    color_fill = rank_norm_logAUC
+  ))
+})
+
+test_that("named palettes color levels and fall back to gray", {
+  f <- fake_features()
+  sc <- scale_color_fill_custom(f, subtype, palette = "subtype")[[1]]
+  pal <- sc$palette(3)
+  expect_equal(pal[["KMT2A"]], named_palettes()$subtype[["KMT2A"]])
+  expect_equal(pal[["Unspecified"]], "gray")
+  # "auto" picks the palette named after the column
+  auto <- scale_color_fill_custom(f, disease_stage, palette = "auto")[[1]]
+  expect_equal(
+    auto$palette(2)[["1st relapse"]],
+    named_palettes()$disease_stage[["1st relapse"]]
+  )
+  expect_s3_class(show_color_tiles(named_palettes()$disease_stage), "ggplot")
+})
+
+test_that("plot_distribution sorts by name and colors highlights separately", {
+  f <- fake_features()
+  g <- plot_distribution(f, sort_by = drug_name, decreasing = TRUE)
+  expect_equal(levels(g$data$drug_name), c("DrugD", "DrugC", "DrugB", "DrugA"))
+  g <- plot_distribution(
+    f,
+    .point_mask = sid %in% c(101, 102),
+    color_fill = diagnosis,
+    highlight_fill = subtype,
+    highlight_palette = "subtype"
+  )
+  expect_buildable(g)
+  fills <- vapply(g$scales$scales, \(s) "fill" %in% s$aesthetics, logical(1))
+  expect_equal(sum(fills), 1)
+})
+
+test_that("download names carry the version only", {
+  meta <- tibble::tibble(version = "1.2.0")
+  expect_match(
+    download_name("volcano", meta, "pdf"),
+    "^volcano_v1\\.2\\.0_\\d{8}\\.pdf$"
+  )
 })

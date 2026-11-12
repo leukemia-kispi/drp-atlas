@@ -26,19 +26,36 @@
 #' @param color_fill <[`data-masking`][rlang::args_data_masking]> Column mapped
 #' to the point color. If `NULL`, background points are gray.
 #' @param sort_by <[`data-masking`][rlang::args_data_masking]> Numeric column whose
-#' median orders the x-axis (only for `x = drug_name`). Defaults to `metric`.
+#' median orders the x-axis, or `drug_name` for alphabetical order (only for
+#' `x = drug_name`). Defaults to `metric`.
 #' @param label <[`data-masking`][rlang::args_data_masking]> Column used to label
 #' highlighted points
 #' @param selected_labels <[`data-masking`][rlang::args_data_masking]> expression
 #' selecting which highlighted points are labelled. `NULL` draws no labels.
 #' @param palette Palette for color/fill (see [get_hex_colors()])
+#' @param highlight_fill <[`data-masking`][rlang::args_data_masking]> Column
+#' mapped to the fill of the highlighted samples. Defaults to `color_fill`.
+#' @param highlight_palette Palette of the highlighted samples; defaults to
+#' `palette` when they follow `color_fill`
+#' @param highlight_fill_name Legend title of the highlighted samples
+#' @param highlight_color Fill of the highlighted samples when neither
+#' `color_fill` nor `highlight_fill` is given
+#' @param box_alpha Transparency of the (white) box plot drawn over the points
 #' @param color_fill_name Legend title
 #' @param add_boxplot Boolean indicating whether to add a boxplot of the cohort
 #' @param add_line Boolean indicating whether to connect the highlighted samples
 #' across the x-axis
 #' @param size,alpha Size and transparency of the background points
 #' @param ylimits Numeric vector of the y-axis limits
-#' @param n_levels Maximum number of levels on the x-axis
+#' @param n_levels Maximum number of levels on the x-axis. With
+#' `x = drug_name` these are the first drugs in sort order, i.e. the most
+#' sensitive (or, with `decreasing = TRUE`, the most resistant) ones.
+#' @param decreasing Boolean indicating whether to sort drugs from the highest
+#' to the lowest median (most resistant first)
+#' @param sort_samples Samples whose median orders the drugs: `"cohort"` (all
+#' samples) or `"highlighted"` (the samples selected by `.point_mask`; drugs
+#' without highlighted samples come last). Falls back to the cohort when no
+#' sample is highlighted.
 #' @param bg_x_var Horizontal jitter of the background points
 #' @param seed Seed of the jitter, so points do not move between renders
 #' @param comparisons Pairs of levels of `x` to test: a list of length-2
@@ -48,6 +65,8 @@
 #' @param test,unit,padj_method Passed to [compare_groups()]
 #' @param hide_ns Boolean indicating whether to omit non-significant brackets
 #' @param base_size Base font size
+#' @param base_family Font family, e.g. `"Arial"`; `""` uses the device
+#'   default
 #'
 #' @return A \link[ggplot2]{ggplot} object
 #' @export
@@ -77,12 +96,19 @@ plot_distribution <- function(
   selected_labels = NULL,
   palette = NULL,
   color_fill_name = NULL,
+  highlight_fill = NULL,
+  highlight_palette = NULL,
+  highlight_fill_name = NULL,
+  highlight_color = "#C25539",
   add_boxplot = TRUE,
+  box_alpha = 0.4,
   add_line = FALSE,
   size = 1.8,
   alpha = 0.6,
   ylimits = NULL,
   n_levels = NULL,
+  decreasing = FALSE,
+  sort_samples = c("cohort", "highlighted"),
   bg_x_var = 0.2,
   seed = 123,
   comparisons = NULL,
@@ -91,12 +117,25 @@ plot_distribution <- function(
   unit = "patient",
   padj_method = "BH",
   hide_ns = FALSE,
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 ) {
   x_name <- rlang::as_name(rlang::enquo(x))
   metric_name <- rlang::as_name(rlang::enquo(metric))
   has_color <- !rlang::quo_is_null(rlang::enquo(color_fill))
   color_name <- if (has_color) rlang::as_name(rlang::enquo(color_fill))
+  # highlighted samples follow `color_fill` unless colored separately
+  fill_name <- if (!rlang::quo_is_null(rlang::enquo(highlight_fill))) {
+    rlang::as_name(rlang::enquo(highlight_fill))
+  } else {
+    color_name
+  }
+  fill_palette <- if (!rlang::quo_is_null(rlang::enquo(highlight_fill))) {
+    highlight_palette
+  } else {
+    highlight_palette %||% palette
+  }
+  separate_fill <- !is.null(fill_name) && !identical(fill_name, color_name)
   by_drug <- x_name == "drug_name"
 
   data <- features |>
@@ -137,17 +176,28 @@ plot_distribution <- function(
     } else {
       rlang::as_name(rlang::enquo(sort_by))
     }
-    order_data <- if (any(data$.highlight)) {
-      data[data$.highlight, ]
+    if (sort_name == "drug_name") {
+      lv <- sort(unique(as.character(data$drug_name)), decreasing = decreasing)
     } else {
-      data[data$.in_cohort, ]
+      sort_samples <- rlang::arg_match(sort_samples)
+      order_data <- if (sort_samples == "highlighted" && any(data$.highlight)) {
+        data[data$.highlight, ]
+      } else {
+        data[data$.in_cohort, ]
+      }
+      lv <- order_data |>
+        dplyr::group_by(.data$drug_name) |>
+        dplyr::summarise(
+          .m = stats::median(.data[[sort_name]], na.rm = TRUE)
+        ) |>
+        # drugs without data for these samples (NA median) come last
+        dplyr::arrange(
+          is.na(.data$.m),
+          if (decreasing) dplyr::desc(.data$.m) else .data$.m
+        ) |>
+        dplyr::pull(.data$drug_name) |>
+        as.character()
     }
-    lv <- order_data |>
-      dplyr::group_by(.data$drug_name) |>
-      dplyr::summarise(.m = stats::median(.data[[sort_name]], na.rm = TRUE)) |>
-      dplyr::arrange(.data$.m) |>
-      dplyr::pull(.data$drug_name) |>
-      as.character()
     data$drug_name <- factor(data$drug_name, levels = lv)
     data <- dplyr::filter(data, !is.na(.data$drug_name))
   } else {
@@ -169,6 +219,31 @@ plot_distribution <- function(
     ggplot2::aes(x = .data[[x_name]], y = .data[[metric_name]])
   )
 
+  # background: the cohort
+  jitter <- ggplot2::position_jitter(width = bg_x_var, height = 0, seed = seed)
+  bg_aes <- if (has_color) {
+    ggplot2::aes(
+      colour = .data[[color_name]],
+      tooltip = .tooltip,
+      data_id = .data_id
+    )
+  } else {
+    ggplot2::aes(tooltip = .tooltip, data_id = .data_id)
+  }
+  bg_params <- list(size = size, alpha = alpha, shape = 16)
+  if (!has_color) {
+    bg_params$colour <- "gray55"
+  }
+  g <- g +
+    rlang::exec(
+      ggiraph::geom_point_interactive,
+      data = bg,
+      mapping = bg_aes,
+      position = jitter,
+      !!!bg_params
+    )
+
+  # box plot of the cohort on top of the points
   if (isTRUE(add_boxplot) && nrow(cohort) > 0) {
     g <- g +
       ggplot2::geom_boxplot(
@@ -176,40 +251,16 @@ plot_distribution <- function(
         width = 0.5,
         coef = 0,
         outliers = FALSE,
-        fill = "#f5f3f2",
-        alpha = alpha,
+        fill = "white",
+        alpha = box_alpha,
+        colour = "black",
+        linewidth = 0.5,
+        median.linewidth = 0.5,
         show.legend = FALSE
       )
   }
 
-  jitter <- ggplot2::position_jitter(width = bg_x_var, height = 0, seed = seed)
-  if (has_color) {
-    g <- g +
-      ggiraph::geom_point_interactive(
-        data = bg,
-        mapping = ggplot2::aes(
-          colour = .data[[color_name]],
-          tooltip = .tooltip,
-          data_id = .data_id
-        ),
-        position = jitter,
-        size = size,
-        alpha = alpha,
-        shape = 16
-      )
-  } else {
-    g <- g +
-      ggiraph::geom_point_interactive(
-        data = bg,
-        mapping = ggplot2::aes(tooltip = .tooltip, data_id = .data_id),
-        position = jitter,
-        size = size,
-        alpha = alpha,
-        shape = 16,
-        colour = "gray55"
-      )
-  }
-
+  # foreground: highlighted samples
   if (nrow(sel) > 0) {
     if (isTRUE(add_line)) {
       g <- g +
@@ -217,12 +268,12 @@ plot_distribution <- function(
           data = sel,
           mapping = ggplot2::aes(group = .data$sid),
           colour = "black",
-          linewidth = 0.4
+          linewidth = 0.5
         )
     }
-    sel_aes <- if (has_color) {
+    sel_aes <- if (!is.null(fill_name)) {
       ggplot2::aes(
-        fill = .data[[color_name]],
+        fill = .data[[fill_name]],
         tooltip = .tooltip,
         data_id = .data_id
       )
@@ -230,15 +281,16 @@ plot_distribution <- function(
       ggplot2::aes(tooltip = .tooltip, data_id = .data_id)
     }
     sel_params <- list(shape = 21, size = 3.5, stroke = 0.75, colour = "black")
-    if (!has_color) {
-      sel_params$fill <- "#C25539"
+    if (is.null(fill_name)) {
+      sel_params$fill <- highlight_color
     }
     g <- g +
       rlang::exec(
         ggiraph::geom_point_interactive,
         data = sel,
         mapping = sel_aes,
-        show.legend = FALSE,
+        # NA: only in the legends of mapped aesthetics (the fill legend)
+        show.legend = if (separate_fill) NA else FALSE,
         !!!sel_params
       )
     if (any(nzchar(sel$.label))) {
@@ -247,6 +299,7 @@ plot_distribution <- function(
           data = sel[nzchar(sel$.label), ],
           mapping = ggplot2::aes(label = .label),
           size = base_size / 3.5,
+          family = base_family,
           min.segment.length = 0,
           max.overlaps = Inf,
           point.padding = 0,
@@ -298,16 +351,32 @@ plot_distribution <- function(
       scale_color_fill_custom(
         data,
         !!rlang::sym(color_name),
+        aesthetics = "colour",
         palette = palette,
         color_fill_name = color_fill_name %||% column_label(color_name)
+      )
+  }
+  if (!is.null(fill_name)) {
+    g <- g +
+      scale_color_fill_custom(
+        if (separate_fill) sel else data,
+        !!rlang::sym(fill_name),
+        aesthetics = "fill",
+        palette = fill_palette,
+        color_fill_name = if (separate_fill) {
+          highlight_fill_name %||%
+            paste(column_label(fill_name), "(highlighted)")
+        } else {
+          color_fill_name %||% column_label(fill_name)
+        }
       )
   }
 
   g +
     ggplot2::coord_cartesian(ylim = ylimits, clip = "off") +
     ggplot2::labs(x = NULL, y = column_label(metric_name)) +
-    theme_drp(base_size) +
-    rotate_x_text(if (by_drug) 90 else 45)
+    theme_drp(base_size, base_family = base_family) +
+    rotate_x_text()
 }
 
 
@@ -373,7 +442,7 @@ bracket_layers <- function(brackets, base_size) {
         yend = y_position
       ),
       inherit.aes = FALSE,
-      linewidth = 0.4
+      linewidth = 0.5
     ),
     ggplot2::geom_segment(
       data = brackets,
@@ -384,7 +453,7 @@ bracket_layers <- function(brackets, base_size) {
         yend = y_position - .data$tick
       ),
       inherit.aes = FALSE,
-      linewidth = 0.4
+      linewidth = 0.5
     ),
     ggplot2::geom_segment(
       data = brackets,
@@ -395,7 +464,7 @@ bracket_layers <- function(brackets, base_size) {
         yend = y_position - .data$tick
       ),
       inherit.aes = FALSE,
-      linewidth = 0.4
+      linewidth = 0.5
     ),
     ggiraph::geom_text_interactive(
       data = brackets,

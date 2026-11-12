@@ -7,23 +7,28 @@
 as_girafe <- function(g, width = 10, height = 5.5, selection = "none") {
   ggiraph::girafe(
     ggobj = g,
+    bg = "transparent",
     width_svg = width,
     height_svg = height,
     options = list(
       ggiraph::opts_sizing(rescale = TRUE),
-      ggiraph::opts_hover(css = "stroke:#1b1b1b;stroke-width:1.5px;opacity:1;"),
+      ggiraph::opts_hover(css = "stroke:#0071E3;stroke-width:2px;opacity:1;"),
       ggiraph::opts_hover_inv(css = "opacity:0.25;"),
       ggiraph::opts_tooltip(
         css = paste(
-          "background:#fff;color:#1b1b1b;padding:6px 9px;border-radius:6px;",
-          "box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:12px;"
+          "background:rgba(255,255,255,.92);color:#1d1d1f;padding:8px 11px;",
+          "border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,.14);",
+          "font:12px -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;",
+          "backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);"
         ),
-        use_fill = FALSE
+        use_fill = FALSE,
+        offx = 12,
+        offy = 12
       ),
       ggiraph::opts_selection(
         type = selection,
         only_shiny = TRUE,
-        css = "stroke:#1b1b1b;stroke-width:2px;"
+        css = "stroke:#0071E3;stroke-width:2.5px;"
       ),
       ggiraph::opts_toolbar(
         saveaspng = FALSE,
@@ -35,22 +40,12 @@ as_girafe <- function(g, width = 10, height = 5.5, selection = "none") {
 }
 
 
-#' Caption stating the dataset version, added to every exported figure
-#' @noRd
-data_caption <- function(meta) {
-  if (is.null(meta) || nrow(meta) == 0) {
-    return(NULL)
-  }
-  sprintf("DRP features v%s (%s)", meta$version, substr(meta$sha256, 1, 8))
-}
-
-
-#' File name for downloads that includes the dataset version
+#' File name for downloads: <prefix>_v<version>_<date>.<ext>
 #' @noRd
 download_name <- function(prefix, meta, ext) {
   version <- if (is.null(meta) || nrow(meta) == 0) "unknown" else meta$version
   sprintf(
-    "%s_features-v%s_%s.%s",
+    "%s_v%s_%s.%s",
     prefix,
     version,
     format(Sys.Date(), "%Y%m%d"),
@@ -66,7 +61,7 @@ download_buttons <- function(ns, table = FALSE) {
     shiny::downloadButton(
       ns(id),
       label = shiny::tagList(bsicons::bs_icon(icon), label),
-      class = "btn-sm btn-outline-secondary",
+      class = "btn-sm btn-quiet",
       icon = NULL
     )
   }
@@ -83,10 +78,11 @@ download_buttons <- function(ns, table = FALSE) {
 #'
 #' @param output Shiny output object
 #' @param plot Reactive returning a ggplot
-#' @param table Reactive returning a data frame, or `NULL`
 #' @param meta Reactive returning the dataset version row
 #' @param prefix File name prefix
-#' @param width,height Figure size in inches
+#' @param table Reactive returning a data frame, or `NULL`
+#' @param size Reactive returning `list(width, height)` in inches (as shown
+#'   in the app, see [figure_size()])
 #' @noRd
 register_downloads <- function(
   output,
@@ -94,18 +90,17 @@ register_downloads <- function(
   meta,
   prefix,
   table = NULL,
-  width = 10,
-  height = 5.5
+  size = NULL
 ) {
   save_plot <- function(device) {
     function(file) {
-      g <- plot() + ggplot2::labs(caption = data_caption(meta()))
+      s <- if (is.null(size)) list(width = 10, height = 5.5) else size()
       ggplot2::ggsave(
         file,
-        g,
+        plot(),
         device = device,
-        width = width,
-        height = height,
+        width = s$width,
+        height = s$height,
         dpi = 300,
         bg = "white"
       )
@@ -128,6 +123,64 @@ register_downloads <- function(
 }
 
 
+#' Inputs for the figure size (empty = automatic)
+#' @noRd
+figure_inputs <- function(ns) {
+  shiny::div(
+    class = "figure-inputs",
+    shiny::div(class = "options-subtitle", "Figure (empty = automatic)"),
+    shiny::div(
+      class = "figure-grid",
+      shiny::numericInput(
+        ns("fig_width"),
+        "Width (in)",
+        NA,
+        min = 3,
+        max = 40,
+        step = 0.5,
+        width = "100%"
+      ),
+      shiny::numericInput(
+        ns("fig_height"),
+        "Height (in)",
+        NA,
+        min = 2,
+        max = 30,
+        step = 0.5,
+        width = "100%"
+      )
+    ),
+    shiny::selectInput(
+      ns("font_family"),
+      "Font",
+      choices = c("System sans-serif" = "", "Arial" = "Arial"),
+      width = "100%"
+    )
+  )
+}
+
+
+#' Figure size from the inputs of [figure_inputs()], with automatic defaults
+#'
+#' @param input Module input
+#' @param auto Reactive returning `list(width, height)` used for empty
+#'   inputs, optionally with the font size `font` (default 12)
+#' @return Reactive returning `list(width, height, font, family)`
+#' @noRd
+figure_size <- function(input, auto) {
+  shiny::reactive({
+    valid <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0
+    a <- auto()
+    list(
+      width = if (valid(input$fig_width)) input$fig_width else a$width,
+      height = if (valid(input$fig_height)) input$fig_height else a$height,
+      font = a$font %||% 12,
+      family = input$font_family %||% ""
+    )
+  })
+}
+
+
 #' Named choices of the metadata columns
 #' @noRd
 meta_choices <- function() {
@@ -144,8 +197,41 @@ metric_choices <- function(metrics = METRIC_COLUMNS) {
 #' @noRd
 sample_choices <- function(features) {
   s <- sample_table(features)
-  stats::setNames(as.character(s$sid), s$sample_descriptor)
+  stats::setNames(as.character(s$sid), s$sample_label)
 }
+
+#' Feature rows for the CSV export
+#'
+#' @description
+#' Keeps the column names and order of the feature CSV, adds the
+#' patient-sample descriptor `fqid` and turns the "Unspecified" level back
+#' into `NA`.
+#' @param data Prepared feature table
+#' @param highlight Optional sample ids; adds a logical `highlighted` column
+#' @noRd
+export_features <- function(data, highlight = NULL) {
+  csv_columns <- names(feature_spec()$cols)
+  out <- data |>
+    dplyr::mutate(
+      fqid = .data$sample_label,
+      dplyr::across(
+        dplyr::all_of(META_COLUMNS),
+        \(x) dplyr::na_if(as.character(x), NA_LEVEL)
+      ),
+      drug_name = as.character(.data$drug_name)
+    ) |>
+    dplyr::select(
+      "pid",
+      "sid",
+      "fqid",
+      dplyr::any_of(setdiff(csv_columns, c("pid", "sid")))
+    )
+  if (length(highlight) > 0) {
+    out$highlighted <- out$sid %in% highlight
+  }
+  out
+}
+
 
 #' Interactive table with consistent defaults
 #' @noRd
@@ -157,8 +243,98 @@ stats_table <- function(tbl, digits = 3) {
     rownames = FALSE,
     selection = "none",
     class = "compact hover",
-    options = list(pageLength = 10, scrollX = TRUE, dom = "ftip")
+    options = list(
+      pageLength = 10,
+      scrollX = TRUE,
+      dom = "ftip",
+      language = list(search = "", searchPlaceholder = "Search")
+    )
   ) |>
     DT::formatSignif(p_cols, digits = 2) |>
     DT::formatRound(setdiff(num, p_cols), digits = digits)
+}
+
+
+#' Apple-style segmented control (styled radio buttons)
+#' @noRd
+segmented_input <- function(id, choices, selected = NULL) {
+  shiny::div(
+    class = "segmented",
+    shiny::radioButtons(
+      id,
+      NULL,
+      choices = choices,
+      selected = selected,
+      inline = TRUE
+    )
+  )
+}
+
+
+#' Compact line of key figures shown under a card title
+#'
+#' @param ... Named values; names are the labels. A value may be a length-2
+#'   list `list(value, caption)`.
+#' @noRd
+kpi_line <- function(...) {
+  items <- list(...)
+  shiny::div(
+    class = "card-subtitle",
+    purrr::imap(items, \(v, label) {
+      value <- if (is.list(v)) v[[1]] else v
+      caption <- if (is.list(v) && length(v) > 1) v[[2]]
+      shiny::span(
+        class = "kpi-item",
+        label,
+        shiny::strong(format_kpi(value)),
+        if (!is.null(caption)) shiny::span(class = "kpi-caption", caption)
+      )
+    })
+  )
+}
+
+#' @noRd
+format_kpi <- function(x) {
+  if (is.numeric(x) && length(x) == 1 && !is.na(x)) {
+    if (x == round(x)) {
+      format(x, big.mark = ",")
+    } else {
+      format(round(x, 2), nsmall = 2)
+    }
+  } else {
+    as.character(x)
+  }
+}
+
+
+#' Grouped choices for "Color by": metadata and metrics
+#'
+#' @param none Label of the "no color" option (value `""`), or `NULL`
+#' @param meta Include metadata columns
+#' @param metrics Metric columns to include
+#' @noRd
+color_choices <- function(
+  none = "None",
+  meta = TRUE,
+  metrics = METRIC_COLUMNS
+) {
+  out <- list()
+  if (!is.null(none)) {
+    out[[none]] <- ""
+  }
+  if (meta) {
+    out$Metadata <- meta_choices()
+  }
+  if (length(metrics)) {
+    out$Metric <- metric_choices(metrics)
+  }
+  out
+}
+
+
+#' Evaluate a reactive expression, turning a validation message into a
+#' silent stop so that only the main plot shows it
+#' @noRd
+quiet <- function(expr) {
+  tryCatch(expr, validation = function(e) shiny::req(FALSE))
 }

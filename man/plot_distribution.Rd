@@ -17,12 +17,19 @@ plot_distribution(
   selected_labels = NULL,
   palette = NULL,
   color_fill_name = NULL,
+  highlight_fill = NULL,
+  highlight_palette = NULL,
+  highlight_fill_name = NULL,
+  highlight_color = "#C25539",
   add_boxplot = TRUE,
+  box_alpha = 0.4,
   add_line = FALSE,
   size = 1.8,
   alpha = 0.6,
   ylimits = NULL,
   n_levels = NULL,
+  decreasing = FALSE,
+  sort_samples = c("cohort", "highlighted"),
   bg_x_var = 0.2,
   seed = 123,
   comparisons = NULL,
@@ -31,7 +38,8 @@ plot_distribution(
   unit = "patient",
   padj_method = "BH",
   hide_ns = FALSE,
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 )
 }
 \arguments{
@@ -54,7 +62,8 @@ selecting the drugs}
 to the point color. If \code{NULL}, background points are gray.}
 
 \item{sort_by}{<\code{\link[rlang:args_data_masking]{data-masking}}> Numeric column whose
-median orders the x-axis (only for \code{x = drug_name}). Defaults to \code{metric}.}
+median orders the x-axis, or \code{drug_name} for alphabetical order (only for
+\code{x = drug_name}). Defaults to \code{metric}.}
 
 \item{label}{<\code{\link[rlang:args_data_masking]{data-masking}}> Column used to label
 highlighted points}
@@ -66,7 +75,20 @@ selecting which highlighted points are labelled. \code{NULL} draws no labels.}
 
 \item{color_fill_name}{Legend title}
 
+\item{highlight_fill}{<\code{\link[rlang:args_data_masking]{data-masking}}> Column
+mapped to the fill of the highlighted samples. Defaults to \code{color_fill}.}
+
+\item{highlight_palette}{Palette of the highlighted samples; defaults to
+\code{palette} when they follow \code{color_fill}}
+
+\item{highlight_fill_name}{Legend title of the highlighted samples}
+
+\item{highlight_color}{Fill of the highlighted samples when neither
+\code{color_fill} nor \code{highlight_fill} is given}
+
 \item{add_boxplot}{Boolean indicating whether to add a boxplot of the cohort}
+
+\item{box_alpha}{Transparency of the (white) box plot drawn over the points}
 
 \item{add_line}{Boolean indicating whether to connect the highlighted samples
 across the x-axis}
@@ -75,7 +97,17 @@ across the x-axis}
 
 \item{ylimits}{Numeric vector of the y-axis limits}
 
-\item{n_levels}{Maximum number of levels on the x-axis}
+\item{n_levels}{Maximum number of levels on the x-axis. With
+\code{x = drug_name} these are the first drugs in sort order, i.e. the most
+sensitive (or, with \code{decreasing = TRUE}, the most resistant) ones.}
+
+\item{decreasing}{Boolean indicating whether to sort drugs from the highest
+to the lowest median (most resistant first)}
+
+\item{sort_samples}{Samples whose median orders the drugs: \code{"cohort"} (all
+samples) or \code{"highlighted"} (the samples selected by \code{.point_mask}; drugs
+without highlighted samples come last). Falls back to the cohort when no
+sample is highlighted.}
 
 \item{bg_x_var}{Horizontal jitter of the background points}
 
@@ -92,6 +124,9 @@ background cohort if \code{NULL} and \code{comparisons} is given.}
 \item{hide_ns}{Boolean indicating whether to omit non-significant brackets}
 
 \item{base_size}{Base font size}
+
+\item{base_family}{Font family, e.g. \code{"Arial"}; \code{""} uses the device
+default}
 }
 \value{
 A \link[ggplot2]{ggplot} object

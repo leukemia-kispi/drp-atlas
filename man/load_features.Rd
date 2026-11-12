@@ -10,7 +10,9 @@ load_features(pin_version = NULL, board = board_features(), name = "features")
 \item{pin_version}{pins version identifier (see \code{\link[=list_feature_versions]{list_feature_versions()}}).
 If \code{NULL}, the newest version is used.}
 
-\item{board}{A pins board (see \code{\link[=board_features]{board_features()}})}
+\item{board}{A pins board (see \code{\link[=board_features]{board_features()}}). To release a version
+with the app, use the board in the package source,
+\code{board_features("inst/board")}.}
 
 \item{name}{Name of the pin}
 }

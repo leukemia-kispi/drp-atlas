@@ -24,7 +24,7 @@ Imports:
     dplyr (>= 1.1.0),
     DT,
     ggiraph (>= 0.8.10),
-    ggplot2 (>= 3.5.0),
+    ggplot2 (>= 4.0.0),
     ggrepel,
     grDevices,
     htmltools,

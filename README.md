@@ -19,8 +19,7 @@ docker run -p 3838:3838 drp-explorer   # http://localhost:3838
 
 ## Views
 
-All views use the cohort defined in the global sidebar (diagnosis, disease
-stage, subtype, tissue, fresh/frozen) and the selected dataset version.
+All views use the selected cohort and dataset version.
 
 | View | Function | What it shows |
 |---|---|---|
@@ -33,8 +32,18 @@ stage, subtype, tissue, fresh/frozen) and the selected dataset version.
 The data are stored as a [pins](https://pins.rstudio.com) board in
 `inst/board` with semantic versioning
 
-To release a new version
+To release a new version, run from the package root
 
-```sh
-Rscript data-raw/import_features.R path/to/features.csv 1.1.0 "Added 40 relapse samples"
+```r
+pkgload::load_all()
+board <- board_features("inst/board")
+import_features(
+  "path/to/features.csv",
+  version = "1.1.0",
+  notes = "Added 40 relapse samples",
+  board = board
+)
+list_feature_versions(board)
 ```
+
+Major versions for breaking changes to the schema, minor versions for addition of samples or drugs, and patch versions for corrections.

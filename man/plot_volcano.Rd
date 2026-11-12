@@ -25,7 +25,8 @@ plot_volcano(
   selected_labels = sensitivity != "not significant",
   stats = NULL,
   seed = 123,
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 )
 }
 \arguments{
@@ -71,6 +72,9 @@ to label, e.g. \code{drug_name \%in\% c("Venetoclax", "Bortezomib")}}
 \item{seed}{Seed for the label placement}
 
 \item{base_size}{Base font size}
+
+\item{base_family}{Font family, e.g. \code{"Arial"}; \code{""} uses the device
+default}
 }
 \value{
 A \link[ggplot2]{ggplot} object

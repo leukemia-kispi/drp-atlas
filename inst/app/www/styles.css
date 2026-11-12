@@ -1,29 +1,359 @@
-/* DRP Explorer: small refinements on top of the bslib theme */
+/* DRP Explorer: Apple-inspired refinements on top of the bslib theme */
 
-.navbar {
-  border-bottom: 1px solid var(--bs-border-color);
+:root {
+  --app-accent: #0071e3;
+  --app-ink: #1d1d1f;
+  --app-muted: #6e6e73;
+  --app-hairline: #e5e5ea;
+  --app-fill: #f5f5f7;
+  --app-fill-2: #e8e8ed;
+  --app-radius: 18px;
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --app-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
 
-.version-badge {
-  font-weight: 500;
-  font-size: 0.8rem;
+body {
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- navbar: translucent, blurred, hairline ---------- */
+.navbar {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--app-hairline);
+  box-shadow: none;
+  min-height: 52px;
+  padding-block: 0.25rem;
+  /* backdrop-filter creates a stacking context: keep popovers above cards */
+  position: relative;
+  z-index: 1030;
+}
+
+.brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-/* global sidebar */
-.provenance dl {
-  row-gap: 0.1rem;
-}
-
-.filter-accordion .accordion-button {
-  padding: 0.45rem 0.75rem;
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--app-accent);
+  color: #fff;
   font-size: 0.9rem;
 }
 
+.navbar .nav-link {
+  color: var(--app-muted);
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 0.45rem 1.1rem !important;
+  margin-inline: 0.2rem;
+}
+
+.navbar .navbar-nav {
+  gap: 0.15rem;
+}
+
+.navbar .container-fluid {
+  padding-inline: 1.5rem;
+}
+
+.navbar-brand {
+  margin-right: 1.5rem;
+}
+
+.navbar .nav-link:hover {
+  color: var(--app-ink);
+}
+
+.navbar .nav-link.active {
+  color: var(--app-ink);
+  background: var(--app-fill-2);
+}
+
+/* pills in the navbar */
+.btn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--app-fill-2);
+  color: var(--app-ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 0.3rem 0.85rem;
+  margin-inline: 0.2rem;
+}
+
+.btn-pill:hover,
+.btn-pill:focus-visible {
+  background: #dcdce1;
+  color: var(--app-ink);
+}
+
+/* ---------- filter chips under the navbar ---------- */
+.chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.75rem 1.5rem 0;
+  min-height: 2.6rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.1);
+  color: var(--app-accent);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+}
+
+.chip:hover {
+  background: rgba(0, 113, 227, 0.16);
+}
+
+.chip-muted {
+  background: transparent;
+  color: var(--app-muted);
+  padding-left: 0;
+}
+
+.chip-x {
+  opacity: 0.7;
+}
+
+/* ---------- pages: floating sidebar + cards on a gray canvas ---------- */
+/* bslib puts the layout_sidebar() class on .main, so style the layout via :has */
+.bslib-sidebar-layout:has(> .main.page-layout) {
+  --_sidebar-bg: transparent;
+  --bslib-sidebar-border: none;
+}
+
+/* only a left gap: sidebar and cards share top and bottom edges */
+.main.page-layout {
+  gap: 1rem;
+  padding: 0 0 0 1rem !important;
+}
+
+.page-sidebar {
+  background: #fff !important;
+  border-radius: var(--app-radius) !important;
+  box-shadow: var(--app-shadow);
+  border: 0 !important;
+}
+
+.page-sidebar .sidebar-content {
+  padding-top: 1.25rem;
+}
+
+.cohort-sidebar {
+  background: #fff !important;
+  border-right: 1px solid var(--app-hairline) !important;
+}
+
+.sidebar-title {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.card {
+  box-shadow: var(--app-shadow);
+  border: 0;
+  border-radius: var(--app-radius);
+  overflow: hidden;
+}
+
+.card-header {
+  border-bottom: 0;
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.015em;
+  padding: 1rem 1.25rem 0.25rem;
+}
+
+.card-footer {
+  border-top: 0;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 0.8rem;
+  padding: 0 1.25rem 0.9rem;
+}
+
+/* quiet download buttons */
+.btn-quiet {
+  border: 0;
+  background: var(--app-fill);
+  color: var(--app-ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 0.25rem 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.btn-quiet:hover {
+  background: var(--app-fill-2);
+  color: var(--app-ink);
+}
+
+/* ---------- key figures: one muted line under the card title ---------- */
+.card-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--app-muted);
+  letter-spacing: 0;
+}
+
+.card-subtitle strong {
+  color: var(--app-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-left: 0.25rem;
+}
+
+.kpi-caption {
+  margin-left: 0.25rem;
+}
+
+/* ---------- form controls ---------- */
+.form-label,
+.control-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--app-muted);
+  margin-bottom: 0.3rem;
+}
+
+.form-control,
+.form-select,
+.selectize-input {
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.selectize-input.focus {
+  border-color: var(--app-accent) !important;
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.2) !important;
+}
+
+.selectize-control.multi .selectize-input > div {
+  background: var(--app-fill-2) !important;
+  border-radius: 999px !important;
+  padding: 1px 8px !important;
+  border: 0 !important;
+}
+
+.form-switch .form-check-input:checked {
+  background-color: #34c759;
+  border-color: #34c759;
+}
+
+/* segmented control */
+.segmented .shiny-options-group {
+  display: inline-flex;
+  flex-wrap: nowrap !important;
+  width: 100%;
+  background: var(--app-fill-2);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+.segmented .radio-inline {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  cursor: pointer;
+}
+
+.segmented input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented .radio-inline span {
+  display: block;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--app-ink);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.segmented input[type="radio"]:checked + span {
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+/* ---------- accordions ---------- */
+.options-accordion,
+.stats-accordion,
+.filter-accordion {
+  --bs-accordion-border-color: transparent;
+  --bs-accordion-active-bg: transparent;
+  --bs-accordion-active-color: var(--app-ink);
+  --bs-accordion-btn-focus-box-shadow: none;
+  --bs-accordion-btn-active-icon: var(--bs-accordion-btn-icon);
+}
+
+.options-accordion .accordion-item {
+  background: var(--app-fill);
+  border-radius: 12px !important;
+}
+
+.options-accordion .accordion-button {
+  background: transparent;
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 0.6rem 0.85rem;
+}
+
+.stats-accordion .accordion-item {
+  background: #fff;
+  border-radius: var(--app-radius) !important;
+  box-shadow: var(--app-shadow);
+  overflow: hidden;
+}
+
+.stats-accordion .accordion-button {
+  font-weight: 600;
+  padding: 1rem 1.25rem;
+}
+
+.filter-accordion .accordion-item {
+  border-bottom: 1px solid var(--app-hairline);
+}
+
+.filter-accordion .accordion-button {
+  padding: 0.6rem 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
 .filter-accordion .accordion-body {
-  padding: 0.4rem 0.75rem 0.6rem;
+  padding: 0 0.25rem 0.6rem;
 }
 
 .filter-accordion .shiny-input-container {
@@ -34,6 +364,11 @@
   font-size: 0.875rem;
 }
 
+.filter-accordion .count {
+  color: var(--app-muted);
+  margin-left: 0.3rem;
+}
+
 .filter-actions {
   display: flex;
   gap: 0.75rem;
@@ -41,26 +376,454 @@
   margin-bottom: 0.25rem;
 }
 
-/* cards */
-.card-header {
+/* ---------- popovers ---------- */
+.popover {
+  --bs-popover-bg: #ffffff;
+  background: #ffffff;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.16);
+  min-width: 300px;
+}
+
+.popover-header {
+  background: transparent;
+  border-bottom: 0;
   font-weight: 600;
 }
 
-.card-header .btn-sm {
-  font-weight: 400;
-  padding: 0.15rem 0.5rem;
+.provenance p {
+  color: var(--app-muted);
+  font-size: 0.85rem;
 }
 
-/* ggiraph widgets fill their card */
+.provenance dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 1rem;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.provenance dt {
+  font-weight: 400;
+  color: var(--app-muted);
+}
+
+.provenance dd {
+  margin: 0;
+}
+
+.about {
+  padding: 0.75rem 1rem;
+  min-width: 340px;
+  max-width: 420px;
+  font-size: 0.85rem;
+}
+
+.about dd,
+.about p {
+  color: var(--app-muted);
+}
+
+/* ---------- tables ---------- */
+table.dataTable {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse !important;
+}
+
+table.dataTable thead th {
+  font-weight: 500;
+  color: var(--app-muted);
+  border-bottom: 1px solid var(--app-hairline) !important;
+}
+
+table.dataTable tbody td {
+  border-top: 1px solid var(--app-hairline) !important;
+}
+
+table.dataTable.hover tbody tr:hover > * {
+  box-shadow: inset 0 0 0 9999px rgba(0, 113, 227, 0.05) !important;
+}
+
+/* ---------- plots ---------- */
 .girafe_container_std {
   height: 100%;
 }
 
-.about {
-  min-width: 340px;
-  max-width: 420px;
+.girafe_container_std svg text {
+  font-family: var(--app-font) !important;
 }
 
-.about dd {
-  color: var(--bs-secondary-color);
+.shiny-output-error-validation {
+  color: var(--app-muted);
+  font-size: 0.95rem;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+/* ---------- fixes ---------- */
+/* active tab: pill only, no underline */
+.navbar .nav-link.active,
+.navbar .nav-link:focus {
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  text-decoration: none;
+}
+
+.navbar .nav-link::after {
+  display: none !important;
+}
+
+/* the cohort sidebar is toggled from the navbar pill */
+/* visually hidden but kept: toggle_sidebar() drives this button */
+.cohort-sidebar ~ .collapse-toggle {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  opacity: 0 !important;
+}
+
+/* keep sidebar accordions inside the padding (bslib makes them full-bleed) */
+.page-sidebar .sidebar-content > .accordion,
+.page-sidebar .accordion {
+  margin-inline: 0 !important;
+  width: auto !important;
+  border-top: 0 !important;
+}
+
+.segmented .radio-inline span {
+  white-space: nowrap;
+}
+
+.segmented .radio-inline + .radio-inline {
+  margin-left: 0;
+}
+
+/* ---------- navbar tabs: soft pill on hover, never an underline ---------- */
+.navbar .nav-link,
+.navbar .nav-link:hover,
+.navbar .nav-link:focus,
+.navbar .nav-link.active {
+  border: 0 !important;
+  outline: none;
+}
+
+.navbar .nav-link:hover:not(.active) {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* ---------- accent color on every widget ---------- */
+:root {
+  accent-color: var(--app-accent);
+}
+
+a,
+a.action-button,
+.label-actions a,
+.filter-actions a {
+  color: var(--app-accent);
+}
+
+.form-check-input:checked {
+  background-color: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.2) !important;
+}
+
+.selectize-dropdown {
+  border: 0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14) !important;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.selectize-dropdown .option {
+  border-radius: 7px;
+}
+
+.selectize-dropdown .option.active {
+  background: var(--app-accent) !important;
+  color: #fff !important;
+}
+
+.selectize-dropdown .option.selected:not(.active) {
+  background: rgba(0, 113, 227, 0.1) !important;
+  color: var(--app-ink) !important;
+}
+
+.selectize-dropdown .optgroup-header {
+  color: var(--app-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.irs--shiny .irs-bar,
+.irs--shiny .irs-single,
+.irs--shiny .irs-from,
+.irs--shiny .irs-to {
+  background: var(--app-accent) !important;
+  border-color: var(--app-accent) !important;
+}
+
+.irs--shiny .irs-line {
+  background: var(--app-fill-2);
+  border: 0;
+}
+
+.irs--shiny .irs-handle {
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.irs--shiny .irs-min,
+.irs--shiny .irs-max,
+.irs--shiny .irs-grid-text {
+  color: var(--app-muted);
+  background: transparent;
+}
+
+/* ---------- Apple-style toggles ---------- */
+.bslib-input-switch.form-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-left: 0;
+  min-height: 1.8rem;
+}
+
+.form-switch .form-check-input {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3cdefs%3e%3cfilter id='s' x='-50%25' y='-50%25' width='200%25' height='200%25'%3e%3cfeDropShadow dx='0' dy='0.3' stdDeviation='0.35' flood-opacity='0.3'/%3e%3c/filter%3e%3c/defs%3e%3ccircle r='3.3' fill='%23fff' filter='url(%23s)'/%3e%3c/svg%3e");
+  flex-shrink: 0;
+  width: 2.55rem;
+  height: 1.55rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background-color: #e9e9eb;
+  background-image: var(--bs-form-switch-bg) !important;
+  background-position: left center;
+  background-size: contain;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: background-position 0.2s ease, background-color 0.2s ease;
+}
+
+.form-switch .form-check-input:checked {
+  background-color: #30d158;
+  background-position: right center;
+}
+
+.form-switch .form-check-input:focus-visible {
+  box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.3) !important;
+}
+
+.form-switch .form-check-label {
+  font-size: 0.875rem;
+}
+
+/* ---------- small layout helpers ---------- */
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.label-actions {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.label-row + .shiny-input-container {
+  margin-top: -0.1rem;
+}
+
+.help-text {
+  color: var(--app-muted);
+  font-size: 0.78rem;
+  margin-top: -0.4rem;
+}
+
+/* volcano group definitions */
+.group-builder {
+  background: var(--app-fill);
+  border-radius: 14px;
+  padding: 0.75rem 0.85rem 0.1rem;
+  margin-bottom: 0.9rem;
+}
+
+.group-builder .shiny-input-container {
+  margin-bottom: 0.5rem;
+}
+
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.5rem;
+}
+
+.group-title .shiny-text-output {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--app-muted);
+}
+
+.group-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+/* long multi-selections (e.g. all drugs) scroll instead of pushing controls away */
+.selectize-control.multi .selectize-input {
+  max-height: 8.5rem;
+  overflow-y: auto;
+}
+
+/* the "all samples" note is not interactive */
+.chip-muted,
+.chip-muted:hover {
+  background: transparent;
+  cursor: default;
+}
+
+.brand .bi {
+  font-size: 1.25rem;
+}
+
+/* figure size inputs in the options panel */
+.options-subtitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--app-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0.75rem 0 0.4rem;
+}
+
+.figure-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.figure-grid .shiny-input-container {
+  margin-bottom: 0.5rem;
+}
+
+.figure-grid .control-label {
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.figure-grid .form-control {
+  padding: 0.3rem 0.45rem;
+}
+
+/* DataTables: search field and pager in the app style */
+.dataTables_wrapper .dataTables_filter {
+  margin-bottom: 0.75rem;
+}
+
+.dataTables_wrapper .dataTables_filter label {
+  font-size: 0;
+  width: 100%;
+  max-width: 16rem;
+}
+
+.dataTables_wrapper .dataTables_filter input[type="search"] {
+  font-size: 0.85rem;
+  width: 100%;
+  margin-left: 0 !important;
+  padding: 0.35rem 0.75rem 0.35rem 2rem;
+  border: 1px solid transparent;
+  border-radius: 10px !important;
+  background: #f5f5f7
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%2386868b' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10'/%3E%3C/svg%3E")
+    no-repeat 0.7rem center;
+  box-shadow: none !important;
+}
+
+.dataTables_wrapper .dataTables_filter input[type="search"]:focus {
+  background-color: #fff;
+  border-color: var(--app-accent);
+  outline: none;
+}
+
+.dataTables_wrapper .dataTables_info {
+  font-size: 0.8rem !important;
+  color: #86868b;
+}
+
+.dataTables_wrapper .dataTables_paginate .pagination {
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.dataTables_wrapper .dataTables_paginate .page-link {
+  font-size: 0.8rem;
+  padding: 0.25rem 0.6rem;
+  border: none;
+  border-radius: 8px !important;
+  background: transparent;
+  color: #1d1d1f;
+}
+
+.dataTables_wrapper .dataTables_paginate .page-item.active .page-link {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+.dataTables_wrapper .dataTables_paginate .page-item.disabled .page-link {
+  color: #c7c7cc;
+  background: transparent;
+}
+
+.dataTables_wrapper .dataTables_paginate .page-link:hover {
+  background: #f5f5f7;
+}
+
+/* segmented: full width, no Bootstrap gap between inline radios */
+.segmented .shiny-input-container {
+  width: 100% !important;
+  margin-bottom: 0.75rem;
+}
+
+.segmented .radio-inline + .radio-inline {
+  margin-left: 0 !important;
+}
+
+.segmented .radio-inline span {
+  padding-inline: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* plots keep their aspect ratio and sit at the top of the card */
+.girafe_container_std svg.ggiraph-svg {
+  height: auto !important;
+  max-height: 100%;
+}
+
+/* the radio dot is hidden: drop Bootstrap's left padding reserved for it */
+.segmented .radio-inline {
+  padding-left: 0 !important;
 }

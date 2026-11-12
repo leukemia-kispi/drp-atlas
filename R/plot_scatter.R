@@ -37,6 +37,8 @@
 #' lines in data units, or `NULL` for no lines
 #' @param legend_position Position of the legend
 #' @param base_size Base font size
+#' @param base_family Font family, e.g. `"Arial"`; `""` uses the device
+#'   default
 #'
 #' @return A \link[ggplot2]{ggplot} object
 #' @export
@@ -73,7 +75,8 @@ plot_scatter <- function(
   ylimits = NULL,
   quartile = list(x = 0.5, y = 0.5),
   legend_position = "right",
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 ) {
   x_name <- rlang::as_name(rlang::enquo(x))
   y_name <- rlang::as_name(rlang::enquo(y))
@@ -184,6 +187,7 @@ plot_scatter <- function(
         data = data[nzchar(data$.label), ],
         mapping = ggplot2::aes(label = .label),
         size = base_size / 4,
+        family = base_family,
         min.segment.length = 0,
         max.overlaps = 30,
         point.padding = 0,
@@ -200,8 +204,8 @@ plot_scatter <- function(
       midpoint = midpoint,
       color_fill_name = color_fill_name %||% column_label(color_name)
     ) +
-    ggplot2::coord_cartesian(xlim = xlimits, ylim = ylimits) +
+    coord_frame(xlimits, ylimits, x = data[[x_name]], y = data[[y_name]]) +
     ggplot2::labs(x = column_label(x_name), y = column_label(y_name)) +
-    theme_drp(base_size) +
+    theme_drp(base_size, base_family = base_family) +
     ggplot2::theme(legend.position = legend_position)
 }

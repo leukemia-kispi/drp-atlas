@@ -7,7 +7,9 @@
 list_feature_versions(board = board_features(), name = "features")
 }
 \arguments{
-\item{board}{A pins board (see \code{\link[=board_features]{board_features()}})}
+\item{board}{A pins board (see \code{\link[=board_features]{board_features()}}). To release a version
+with the app, use the board in the package source,
+\code{board_features("inst/board")}.}
 
 \item{name}{Name of the pin}
 }

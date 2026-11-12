@@ -94,7 +94,8 @@ average_response <- function(
 #' @description
 #' Collapse repeated sample x drug measurements to their median, replace
 #' missing metadata with
-#' `"Unspecified"`, encode metadata as factors and add sample labels.
+#' `"Unspecified"`, encode metadata as factors and add sample labels
+#' ([compute_patient_sample_descriptor()]).
 #' @concept transforming
 #'
 #' @param tbl A \link[tibble]{tibble} as returned by [read_features_csv()]
@@ -112,10 +113,14 @@ prepare_features <- function(tbl) {
       dplyr::across(dplyr::all_of(META_COLUMNS), \(x) {
         order_levels(x, dplyr::cur_column())
       }),
-      sample_label = sprintf("S%04d", .data$sid),
+      sample_label = compute_patient_sample_descriptor(
+        .data$pid,
+        .data$sid,
+        .data$diagnosis,
+        .data$disease_stage
+      ),
       sample_descriptor = paste(
         .data$sample_label,
-        sprintf("P%03d", .data$pid),
         .data$diagnosis,
         .data$disease_stage,
         sep = " \u00b7 "
@@ -220,4 +225,59 @@ calculate_rank <- function(
     dplyr::mutate("{name}" := dplyr::cume_dist({{ metric }})) |>
     dplyr::ungroup() |>
     dplyr::select(-".resistant")
+}
+
+
+#' Compute a patient-sample descriptor
+#'
+#' @description
+#' Patient-sample descriptor in the format
+#' `<diagnosis_key>-<pid_pad>.<sid_pad>-<disease_stage_key>`, e.g.
+#' `B-0025.0021-D` or `T-0031.0040-R1`. The diagnosis key is `B` (BCP-ALL),
+#' `T` (T-ALL), `M` (AML) or `O` (other); the disease stage key is `D`
+#' (initial diagnosis), `R1` (1st relapse), `R<n>` (n-th relapse) or `R2+`
+#' (higher relapse, when the relapse number is not available). The sample
+#' origin suffix (`-p`, `-x1`) is omitted.
+#' @concept transforming
+#'
+#' @param pid,sid Integer patient and sample identifiers
+#' @param diagnosis Character diagnosis, e.g. `"BCP-ALL"`
+#' @param disease_stage Character disease stage, e.g. `"1st relapse"`
+#'
+#' @return Character vector of descriptors
+#' @export
+#'
+#' @examples
+#' compute_patient_sample_descriptor(25, 21, "BCP-ALL", "Initial diagnosis")
+#' compute_patient_sample_descriptor(31, 40, "T-ALL", "2nd relapse")
+compute_patient_sample_descriptor <- function(
+  pid,
+  sid,
+  diagnosis,
+  disease_stage
+) {
+  diagnosis <- as.character(diagnosis)
+  disease_stage <- as.character(disease_stage)
+  diagnosis_key <- dplyr::case_when(
+    diagnosis == "BCP-ALL" ~ "B",
+    diagnosis == "T-ALL" ~ "T",
+    diagnosis == "AML" ~ "M",
+    .default = "O"
+  )
+  relapse_n <- suppressWarnings(as.integer(
+    stringr::str_extract(disease_stage, "^\\d+(?=(st|nd|rd|th) relapse)")
+  ))
+  disease_stage_key <- dplyr::case_when(
+    disease_stage == "Initial diagnosis" ~ "D",
+    !is.na(relapse_n) ~ paste0("R", relapse_n),
+    disease_stage == "Higher relapse" ~ "R2+",
+    .default = "U"
+  )
+  sprintf(
+    "%s-%04d.%04d-%s",
+    diagnosis_key,
+    as.integer(pid),
+    as.integer(sid),
+    disease_stage_key
+  )
 }

@@ -3,7 +3,9 @@
 #' @description
 #' [plot_distribution()] in two modes: several drugs across the cohort, or
 #' drugs compared between groups of samples with significance brackets
-#' ([compare_groups()]).
+#' ([compare_groups()]). The number of drugs shown is limited to the `n` most
+#' sensitive/resistant drugs (across drugs) or the `n` drugs with the
+#' strongest group difference (between groups).
 #'
 #' @param id Module id
 #' @param cohort Reactive returning the filtered feature table
@@ -11,20 +13,41 @@
 #' @noRd
 mod_distribution_ui <- function(id) {
   ns <- shiny::NS(id)
+  drugs_only <- function(...) {
+    shiny::conditionalPanel("input.mode == 'drugs'", ns = ns, ...)
+  }
+  groups_only <- function(...) {
+    shiny::conditionalPanel("input.mode == 'groups'", ns = ns, ...)
+  }
   bslib::layout_sidebar(
     fillable = TRUE,
+    border = FALSE,
+    bg = "transparent",
+    fg = "#1d1d1f",
+    class = "page-layout",
     sidebar = bslib::sidebar(
-      title = "Distribution",
       width = 300,
-      shiny::radioButtons(
+      class = "page-sidebar",
+      segmented_input(
         ns("mode"),
-        NULL,
-        choices = c("Compare drugs" = "drugs", "Compare groups" = "groups"),
-        inline = TRUE
+        c("Drugs" = "drugs", "Groups" = "groups")
+      ),
+      shiny::div(
+        class = "label-row",
+        shiny::tags$label(
+          class = "control-label",
+          `for` = ns("drugs"),
+          "Drugs"
+        ),
+        shiny::div(
+          class = "label-actions",
+          shiny::actionLink(ns("drugs_all"), "All"),
+          shiny::actionLink(ns("drugs_clear"), "Clear")
+        )
       ),
       shiny::selectizeInput(
         ns("drugs"),
-        "Drugs",
+        label = NULL,
         choices = NULL,
         multiple = TRUE,
         options = list(
@@ -32,16 +55,65 @@ mod_distribution_ui <- function(id) {
           plugins = list("remove_button")
         )
       ),
+      drugs_only(
+        shiny::sliderInput(
+          ns("n_drugs"),
+          "Show at most",
+          min = 1,
+          max = 60,
+          value = 30,
+          step = 1,
+          post = " drugs"
+        ),
+        shiny::selectInput(
+          ns("sort_by"),
+          "Sort by",
+          choices = list(
+            `Median of` = metric_choices(),
+            Name = c("Drug name" = "drug_name")
+          )
+        ),
+        shiny::conditionalPanel(
+          "input.sort_by != 'drug_name'",
+          ns = ns,
+          shiny::tags$label(class = "control-label", "Median over"),
+          segmented_input(
+            ns("sort_samples"),
+            c("Cohort" = "cohort", "Selected" = "highlighted")
+          )
+        ),
+        segmented_input(
+          ns("order"),
+          c("Ascending" = "asc", "Descending" = "desc")
+        ),
+        shiny::p(
+          class = "help-text",
+          "The first n drugs in this order are shown. \"Selected\" uses the samples under Highlight samples."
+        )
+      ),
+      groups_only(
+        shiny::sliderInput(
+          ns("n_groups"),
+          "Show at most",
+          min = 1,
+          max = 12,
+          value = 6,
+          step = 1,
+          post = " drugs"
+        ),
+        shiny::p(
+          class = "help-text",
+          "Drugs with the strongest group difference (smallest adjusted p-value)."
+        )
+      ),
       shiny::selectInput(ns("metric"), "Metric", choices = metric_choices()),
-      shiny::conditionalPanel(
-        "input.mode == 'groups'",
-        ns = ns,
+      groups_only(
         shiny::selectInput(ns("x"), "Group by", choices = meta_choices()),
         shiny::selectInput(
           ns("comparisons"),
           "Comparisons",
           choices = c(
-            "All pairs" = "all",
+            "Significant pairs" = "all",
             "Versus reference" = "reference",
             "None" = "none"
           )
@@ -50,12 +122,68 @@ mod_distribution_ui <- function(id) {
           "input.comparisons == 'reference'",
           ns = ns,
           shiny::selectInput(ns("reference"), "Reference group", choices = NULL)
-        ),
-        bslib::accordion(
-          open = FALSE,
-          bslib::accordion_panel(
-            "Test settings",
-            icon = bsicons::bs_icon("sliders"),
+        )
+      ),
+      shiny::selectInput(
+        ns("color"),
+        "Color by",
+        choices = color_choices(none = "None"),
+        selected = "rank_norm_logAUC"
+      ),
+      shiny::selectInput(
+        ns("palette"),
+        "Palette",
+        choices = palette_choices(),
+        selected = "orange_violet"
+      ),
+      shiny::selectizeInput(
+        ns("highlight"),
+        "Highlight samples",
+        choices = NULL,
+        multiple = TRUE,
+        options = list(
+          placeholder = "Search samples",
+          plugins = list("remove_button")
+        )
+      ),
+      shiny::conditionalPanel(
+        "input.highlight && input.highlight.length > 0",
+        ns = ns,
+        shiny::div(
+          class = "group-builder",
+          shiny::selectInput(
+            ns("highlight_color"),
+            "Highlighted samples: color by",
+            choices = color_choices(none = "Same as Color by")
+          ),
+          shiny::selectInput(
+            ns("highlight_palette"),
+            "Highlighted samples: palette",
+            choices = palette_choices()
+          )
+        )
+      ),
+      bslib::accordion(
+        open = FALSE,
+        class = "options-accordion",
+        bslib::accordion_panel(
+          "Options",
+          icon = bsicons::bs_icon("sliders"),
+          bslib::input_switch(ns("labels"), "Label highlighted samples", TRUE),
+          bslib::input_switch(ns("boxplot"), "Box plot", TRUE),
+          shiny::numericInput(
+            ns("min_n"),
+            "Minimum samples per drug",
+            value = 10,
+            min = 1,
+            step = 1
+          ),
+          groups_only(
+            bslib::input_switch(
+              ns("show_ns"),
+              "Also show non-significant pairs",
+              FALSE
+            ),
             shiny::radioButtons(
               ns("test"),
               "Test",
@@ -80,38 +208,20 @@ mod_distribution_ui <- function(id) {
                 "Bonferroni" = "bonferroni",
                 "None" = "none"
               )
-            ),
-            shiny::checkboxInput(
-              ns("hide_ns"),
-              "Hide non-significant brackets",
-              TRUE
             )
-          )
+          ),
+          figure_inputs(ns)
         )
-      ),
-      shiny::selectInput(
-        ns("color"),
-        "Color by",
-        choices = c("None" = "", meta_choices())
-      ),
-      shiny::selectizeInput(
-        ns("highlight"),
-        "Highlight samples",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(
-          placeholder = "Search samples",
-          plugins = list("remove_button")
-        )
-      ),
-      shiny::checkboxInput(ns("labels"), "Label highlighted samples", TRUE),
-      shiny::checkboxInput(ns("boxplot"), "Box plot", TRUE)
+      )
     ),
     bslib::card(
       full_screen = TRUE,
       bslib::card_header(
-        class = "d-flex justify-content-between align-items-center",
-        shiny::textOutput(ns("title"), inline = TRUE),
+        class = "d-flex justify-content-between align-items-start gap-3",
+        shiny::div(
+          shiny::textOutput(ns("title"), inline = TRUE),
+          shiny::uiOutput(ns("summary"))
+        ),
         download_buttons(ns, table = TRUE)
       ),
       bslib::card_body(
@@ -119,39 +229,33 @@ mod_distribution_ui <- function(id) {
         min_height = 420
       )
     ),
-    shiny::conditionalPanel(
-      "input.mode == 'groups'",
-      ns = ns,
-      bslib::card(
-        bslib::card_header("Group comparisons"),
-        DT::DTOutput(ns("stats"))
+    groups_only(
+      bslib::accordion(
+        open = FALSE,
+        class = "stats-accordion",
+        bslib::accordion_panel(
+          "Group comparisons",
+          icon = bsicons::bs_icon("table"),
+          DT::DTOutput(ns("stats"))
+        )
       )
     )
   )
 }
 
-#' Drugs selected by default when available
-#' @noRd
-DEFAULT_DRUGS <- c(
-  "Venetoclax",
-  "Navitoclax",
-  "Dasatinib",
-  "Bortezomib",
-  "Idarubicin",
-  "Dexamethasone"
-)
-
 mod_distribution_server <- function(id, cohort, meta) {
   shiny::moduleServer(id, function(input, output, session) {
-    # choices depend on the dataset, not on the filters
+    drug_levels <- shiny::reactive(levels(droplevels(cohort()$drug_name)))
+
+    # choices depend on the cohort; keep the current selection where possible
     shiny::observe({
       f <- cohort()
-      drugs <- levels(droplevels(f$drug_name))
+      drugs <- drug_levels()
       current <- shiny::isolate(input$drugs)
       selected <- if (length(current)) {
         intersect(current, drugs)
       } else {
-        intersect(DEFAULT_DRUGS, drugs)
+        drugs # default: all drugs, limited by "Show at most"
       }
       shiny::updateSelectizeInput(
         session,
@@ -174,6 +278,40 @@ mod_distribution_server <- function(id, cohort, meta) {
       shiny::bindEvent(cohort())
 
     shiny::observe({
+      shiny::updateSelectizeInput(
+        session,
+        "drugs",
+        choices = drug_levels(),
+        selected = drug_levels(),
+        server = TRUE
+      )
+    }) |>
+      shiny::bindEvent(input$drugs_all)
+
+    shiny::observe({
+      shiny::updateSelectizeInput(
+        session,
+        "drugs",
+        choices = drug_levels(),
+        selected = character(),
+        server = TRUE
+      )
+    }) |>
+      shiny::bindEvent(input$drugs_clear)
+
+    # the slider spans all drugs of the cohort; the plot shows
+    # min(n, number of selected drugs)
+    shiny::observe({
+      shiny::updateSliderInput(
+        session,
+        "n_drugs",
+        max = max(length(drug_levels()), 1)
+      )
+    }) |>
+      shiny::bindEvent(drug_levels())
+
+    shiny::observe({
+      shiny::req(input$x)
       lv <- levels(droplevels(cohort()[[input$x]]))
       shiny::updateSelectInput(
         session,
@@ -184,7 +322,26 @@ mod_distribution_server <- function(id, cohort, meta) {
     }) |>
       shiny::bindEvent(cohort(), input$x)
 
+    # sorting follows the metric unless drugs are sorted by name
+    shiny::observe({
+      if (!identical(input$sort_by, "drug_name")) {
+        shiny::updateSelectInput(session, "sort_by", selected = input$metric)
+      }
+    }) |>
+      shiny::bindEvent(input$metric)
+
     group_mode <- shiny::reactive(input$mode == "groups")
+
+    # median over the highlighted samples only if there are any
+    sort_samples <- shiny::reactive({
+      if (
+        identical(input$sort_samples, "highlighted") && length(input$highlight)
+      ) {
+        "highlighted"
+      } else {
+        "cohort"
+      }
+    })
 
     comparisons <- shiny::reactive({
       if (!group_mode() || input$comparisons == "none") {
@@ -203,16 +360,30 @@ mod_distribution_server <- function(id, cohort, meta) {
         shiny::need(nrow(cohort()) > 0, "No samples match the cohort filters."),
         shiny::need(length(input$drugs) > 0, "Select at least one drug.")
       )
-      if (group_mode()) {
+      d <- cohort() |> dplyr::filter(.data$drug_name %in% input$drugs)
+      # drugs tested in few samples are not shown
+      min_n <- input$min_n
+      if (
+        is.numeric(min_n) && length(min_n) == 1 && !is.na(min_n) && min_n > 1
+      ) {
+        eligible <- d |>
+          dplyr::filter(!is.na(.data[[input$metric]])) |>
+          dplyr::count(.data$drug_name) |>
+          dplyr::filter(.data$n >= min_n) |>
+          dplyr::pull(.data$drug_name)
         shiny::validate(shiny::need(
-          length(input$drugs) <= 12,
-          "Select at most 12 drugs to compare groups."
+          length(eligible) > 0,
+          sprintf("No selected drug was tested in at least %d samples.", min_n)
         ))
+        d <- dplyr::filter(d, .data$drug_name %in% eligible)
       }
-      cohort() |> dplyr::filter(.data$drug_name %in% input$drugs)
+      d
     })
 
-    stats <- shiny::reactive({
+    n_eligible <- shiny::reactive(dplyr::n_distinct(selection()$drug_name))
+
+    # group comparisons of all selected drugs
+    stats_all <- shiny::reactive({
       cmp <- comparisons()
       if (is.null(cmp)) {
         return(NULL)
@@ -228,41 +399,112 @@ mod_distribution_server <- function(id, cohort, meta) {
       )
     })
 
+    # drugs shown between groups: strongest difference first
+    group_drugs <- shiny::reactive({
+      n <- input$n_groups %||% 6
+      s <- stats_all()
+      if (is.null(s) || nrow(s) == 0) {
+        return(utils::head(input$drugs, n))
+      }
+      s |>
+        dplyr::group_by(.data$drug_name) |>
+        dplyr::summarise(
+          p = suppressWarnings(min(.data$adj_p_value, na.rm = TRUE))
+        ) |>
+        dplyr::arrange(.data$p) |>
+        dplyr::pull(.data$drug_name) |>
+        utils::head(n)
+    })
+
+    stats <- shiny::reactive({
+      s <- stats_all()
+      if (is.null(s)) {
+        return(NULL)
+      }
+      dplyr::filter(s, .data$drug_name %in% group_drugs())
+    })
+
+    n_shown <- shiny::reactive({
+      if (group_mode()) {
+        length(group_drugs())
+      } else {
+        min(n_eligible(), input$n_drugs %||% 30)
+      }
+    })
+
+    # highlighted samples: own color mapping, or follow "Color by"
+    highlight_fill <- shiny::reactive({
+      if (nzchar(input$highlight_color %||% "")) {
+        rlang::sym(input$highlight_color)
+      }
+    })
+    highlight_palette <- shiny::reactive({
+      if (nzchar(input$highlight_color %||% "")) input$highlight_palette
+    })
+
     plot <- shiny::reactive({
-      x <- if (group_mode()) rlang::sym(input$x) else rlang::sym("drug_name")
+      highlight <- as.integer(input$highlight)
       color <- if (nzchar(input$color)) {
         rlang::sym(input$color)
       } else if (group_mode()) {
-        x
+        rlang::sym(input$x)
       }
-      highlight <- as.integer(input$highlight)
-      plot_distribution(
-        selection(),
-        .point_mask = sid %in% !!highlight,
-        x = !!x,
-        metric = !!rlang::sym(input$metric),
-        color_fill = !!color,
-        selected_labels = !!(if (isTRUE(input$labels)) TRUE),
-        add_boxplot = input$boxplot,
-        add_line = !group_mode() && length(highlight) > 0,
-        stats = stats(),
-        hide_ns = isTRUE(input$hide_ns)
-      )
+      if (group_mode()) {
+        plot_distribution(
+          selection() |> dplyr::filter(.data$drug_name %in% group_drugs()),
+          .point_mask = sid %in% !!highlight,
+          x = !!rlang::sym(input$x),
+          metric = !!rlang::sym(input$metric),
+          color_fill = !!color,
+          palette = input$palette,
+          highlight_fill = !!highlight_fill(),
+          highlight_palette = highlight_palette(),
+          selected_labels = !!(if (isTRUE(input$labels)) TRUE),
+          add_boxplot = input$boxplot,
+          stats = stats(),
+          hide_ns = !isTRUE(input$show_ns),
+          base_size = fig()$font,
+          base_family = fig()$family
+        )
+      } else {
+        plot_distribution(
+          selection(),
+          .point_mask = sid %in% !!highlight,
+          metric = !!rlang::sym(input$metric),
+          color_fill = !!color,
+          palette = input$palette,
+          highlight_fill = !!highlight_fill(),
+          highlight_palette = highlight_palette(),
+          selected_labels = !!(if (isTRUE(input$labels)) TRUE),
+          add_boxplot = input$boxplot,
+          add_line = length(highlight) > 0,
+          sort_by = !!rlang::sym(input$sort_by %||% input$metric),
+          n_levels = n_shown(),
+          decreasing = identical(input$order, "desc"),
+          sort_samples = sort_samples(),
+          base_size = fig()$font,
+          base_family = fig()$family
+        )
+      }
     })
 
     plot_size <- shiny::reactive({
-      n <- if (group_mode()) length(input$drugs) else 1
-      list(
-        width = if (group_mode()) {
-          2 + 2.6 * min(n, 3)
-        } else {
-          min(max(6, 0.35 * length(input$drugs) + 3), 14)
-        },
-        height = if (group_mode()) 3.4 * ceiling(n / 3) else 4.5
-      )
+      n <- n_shown()
+      if (group_mode()) {
+        # up to three drugs per row, about 7 x 4 in for six panels
+        list(
+          width = 2 * min(n, 3) + 1,
+          height = 2 * ceiling(n / 3),
+          font = 10
+        )
+      } else {
+        # 8 x 3 in up to ~30 drugs, wider beyond so labels do not overlap
+        list(width = min(max(8, 0.25 * n), 16), height = 3, font = 10)
+      }
     })
+    fig <- figure_size(input, plot_size)
 
-    output$title <- shiny::renderText({
+    output$title <- shiny::renderText(quiet({
       if (group_mode()) {
         sprintf(
           "%s by %s",
@@ -270,22 +512,67 @@ mod_distribution_server <- function(id, cohort, meta) {
           tolower(column_label(input$x))
         )
       } else {
-        sprintf("%s across the cohort", column_label(input$metric))
+        sort_by <- input$sort_by %||% input$metric
+        sprintf(
+          "%s \u00b7 %d drugs by %s, %s",
+          column_label(input$metric),
+          n_shown(),
+          if (sort_by == "drug_name") {
+            "name"
+          } else {
+            paste(
+              c(
+                "median",
+                column_label(sort_by),
+                if (sort_samples() == "highlighted") "of selected samples"
+              ),
+              collapse = " "
+            )
+          },
+          if (identical(input$order, "desc")) "descending" else "ascending"
+        )
       }
-    })
+    }))
 
     output$plot <- ggiraph::renderGirafe({
-      size <- plot_size()
+      size <- fig()
+      # publication theme on screen, as in the downloads
       as_girafe(plot(), width = size$width, height = size$height)
     })
 
-    output$stats <- DT::renderDT({
-      s <- stats()
+    output$summary <- shiny::renderUI(quiet({
+      d <- selection()
+      kpis <- list(
+        Samples = dplyr::n_distinct(d$sid),
+        Patients = dplyr::n_distinct(d$pid),
+        Drugs = list(
+          n_shown(),
+          sprintf(
+            "of %d with \u2265 %s samples, %d selected",
+            n_eligible(),
+            input$min_n %||% 1,
+            length(input$drugs)
+          )
+        )
+      )
+      s <- stats_all()
+      if (group_mode() && !is.null(s) && nrow(s) > 0) {
+        kpis$Significant <- list(
+          sum(s$adj_p_value < 0.05, na.rm = TRUE),
+          sprintf("of %d comparisons", nrow(s))
+        )
+      }
+      rlang::exec(kpi_line, !!!kpis)
+    }))
+
+    output$stats <- DT::renderDT(quiet({
+      s <- stats_all()
       shiny::validate(shiny::need(
         !is.null(s) && nrow(s) > 0,
         "No comparisons."
       ))
       s |>
+        dplyr::arrange(.data$adj_p_value) |>
         dplyr::rename(
           Drug = "drug_name",
           `Group 1` = "group1",
@@ -297,6 +584,30 @@ mod_distribution_server <- function(id, cohort, meta) {
           ` ` = "p_signif"
         ) |>
         stats_table()
+    }))
+
+    # CSV: the comparisons in the group view, else the plotted values
+    export <- shiny::reactive({
+      s <- stats_all()
+      if (group_mode() && !is.null(s) && nrow(s) > 0) {
+        return(
+          s |>
+            dplyr::mutate(
+              feature = input$x,
+              metric = input$metric,
+              .after = "drug_name"
+            ) |>
+            dplyr::arrange(.data$adj_p_value)
+        )
+      }
+      drugs <- levels(plot()$data$drug_name) %||% group_drugs()
+      selection() |>
+        dplyr::filter(.data$drug_name %in% drugs) |>
+        dplyr::arrange(
+          match(.data$drug_name, drugs),
+          .data[[input$metric]]
+        ) |>
+        export_features(highlight = as.integer(input$highlight))
     })
 
     register_downloads(
@@ -304,9 +615,8 @@ mod_distribution_server <- function(id, cohort, meta) {
       plot = plot,
       meta = meta,
       prefix = "distribution",
-      table = shiny::reactive(stats() %||% selection()),
-      width = 10,
-      height = 5.5
+      table = export,
+      size = fig
     )
   })
 }

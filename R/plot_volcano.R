@@ -24,6 +24,8 @@
 #' @param stats Precomputed result of [differential_response()]; computed if `NULL`
 #' @param seed Seed for the label placement
 #' @param base_size Base font size
+#' @param base_family Font family, e.g. `"Arial"`; `""` uses the device
+#'   default
 #'
 #' @return A \link[ggplot2]{ggplot} object
 #' @export
@@ -59,7 +61,8 @@ plot_volcano <- function(
   selected_labels = sensitivity != "not significant",
   stats = NULL,
   seed = 123,
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 ) {
   if (is.null(stats)) {
     stats <- features |>
@@ -143,6 +146,7 @@ plot_volcano <- function(
       box.padding = 0.6,
       force = 10,
       size = base_size / 4,
+      family = base_family,
       seed = seed
     ) +
     ggplot2::scale_colour_manual(
@@ -153,7 +157,6 @@ plot_volcano <- function(
         `less sensitive` = color_resistant
       ),
       breaks = c("more sensitive", "less sensitive"),
-      labels = c("more sensitive (group 1)", "less sensitive (group 1)"),
       drop = FALSE
     ) +
     ggplot2::scale_size_continuous(
@@ -164,10 +167,15 @@ plot_volcano <- function(
       range = c(1, 4),
       breaks = scales::breaks_pretty(3)
     ) +
-    ggplot2::coord_cartesian(xlim = xlimits, ylim = ylimits) +
+    coord_frame(
+      xlimits,
+      ylimits,
+      x = stats$effect,
+      y = -log10(stats$adj_p_value)
+    ) +
     ggplot2::labs(title = title, x = x_lab, y = y_lab) +
     ggplot2::guides(
       colour = ggplot2::guide_legend(override.aes = list(size = 3), order = 1)
     ) +
-    theme_drp(base_size)
+    theme_drp(base_size, base_family = base_family)
 }

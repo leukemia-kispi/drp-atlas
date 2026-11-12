@@ -1,9 +1,10 @@
 #' Volcano page
 #'
 #' @description
-#' Two groups defined by levels of a metadata column (within the cohort),
-#' compared drug by drug with [plot_volcano()]. Clicking a drug shows its
-#' distribution in both groups.
+#' Two groups of samples, each defined by any combination of metadata
+#' features (levels within a feature are combined with OR, features with
+#' AND), compared drug by drug with [plot_volcano()]. Clicking a drug shows
+#' its distribution in both groups.
 #'
 #' @param id Module id
 #' @param cohort Reactive returning the filtered feature table
@@ -13,30 +14,21 @@ mod_volcano_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_sidebar(
     fillable = TRUE,
+    border = FALSE,
+    bg = "transparent",
+    fg = "#1d1d1f",
+    class = "page-layout",
     sidebar = bslib::sidebar(
-      title = "Volcano",
       width = 300,
-      shiny::selectInput(ns("var"), "Compare by", choices = meta_choices()),
-      shiny::selectizeInput(
-        ns("group1"),
-        "Group 1",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(plugins = list("remove_button"))
-      ),
-      shiny::selectizeInput(
-        ns("group2"),
-        "Group 2",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(plugins = list("remove_button"))
-      ),
-      shiny::uiOutput(ns("group_info")),
+      class = "page-sidebar",
+      group_builder_ui(ns, "g1", "Group 1", "#C25539"),
+      group_builder_ui(ns, "g2", "Group 2", "#694A82"),
       shiny::selectInput(ns("metric"), "Metric", choices = metric_choices()),
       bslib::accordion(
         open = FALSE,
+        class = "options-accordion",
         bslib::accordion_panel(
-          "Test settings",
+          "Options",
           icon = bsicons::bs_icon("sliders"),
           shiny::radioButtons(
             ns("test"),
@@ -77,27 +69,28 @@ mod_volcano_ui <- function(id) {
             0.1,
             min = 0,
             step = 0.05
-          )
+          ),
+          figure_inputs(ns)
         )
       )
     ),
     bslib::layout_columns(
-      col_widths = c(7, 5),
+      col_widths = c(8, 4),
       bslib::card(
         full_screen = TRUE,
         bslib::card_header(
-          class = "d-flex justify-content-between align-items-center",
-          shiny::textOutput(ns("title"), inline = TRUE),
+          class = "d-flex justify-content-between align-items-start gap-3",
+          shiny::div(
+            shiny::textOutput(ns("title"), inline = TRUE),
+            shiny::uiOutput(ns("summary"))
+          ),
           download_buttons(ns, table = TRUE)
         ),
         bslib::card_body(
           ggiraph::girafeOutput(ns("plot"), height = "100%"),
           min_height = 420
         ),
-        bslib::card_footer(
-          class = "small text-body-secondary",
-          "Click a drug to inspect its distribution."
-        )
+        bslib::card_footer("Click a drug to inspect its distribution.")
       ),
       bslib::card(
         full_screen = TRUE,
@@ -108,72 +101,152 @@ mod_volcano_ui <- function(id) {
         )
       )
     ),
-    bslib::card(
-      bslib::card_header("Differential response per drug"),
-      DT::DTOutput(ns("stats"))
+    bslib::accordion(
+      open = FALSE,
+      class = "stats-accordion",
+      bslib::accordion_panel(
+        "Differential response per drug",
+        icon = bsicons::bs_icon("table"),
+        DT::DTOutput(ns("stats"))
+      )
     )
   )
 }
 
+
+#' Inputs defining one group: one multi-select per metadata feature
+#' @noRd
+group_builder_ui <- function(ns, prefix, title, color) {
+  shiny::div(
+    class = "group-builder",
+    shiny::div(
+      class = "group-title",
+      shiny::span(class = "group-dot", style = sprintf("background:%s", color)),
+      title,
+      shiny::textOutput(ns(paste0(prefix, "_n")), inline = TRUE)
+    ),
+    purrr::map(META_COLUMNS, \(col) {
+      shiny::selectizeInput(
+        ns(paste0(prefix, "_", col)),
+        META_LABELS[[col]],
+        choices = NULL,
+        multiple = TRUE,
+        options = list(placeholder = "Any", plugins = list("remove_button"))
+      )
+    })
+  )
+}
+
+
+#' Samples matching a group definition
+#'
+#' @param samples Result of [sample_table()]
+#' @param criteria Named list of selected levels per metadata column; empty
+#'   entries match any level
+#' @return Integer vector of sample ids
+#' @noRd
+group_samples <- function(samples, criteria) {
+  keep <- rep(TRUE, nrow(samples))
+  for (col in names(criteria)) {
+    if (length(criteria[[col]]) > 0) {
+      keep <- keep & samples[[col]] %in% criteria[[col]]
+    }
+  }
+  samples$sid[keep]
+}
+
+
+#' Short label of a group definition, e.g. "T-ALL, 1st relapse"
+#' @noRd
+group_label <- function(criteria) {
+  parts <- purrr::compact(purrr::map(criteria, \(x) {
+    if (length(x)) paste(x, collapse = " + ")
+  }))
+  if (length(parts) == 0) "All samples" else paste(parts, collapse = " \u00b7 ")
+}
+
+
 mod_volcano_server <- function(id, cohort, meta) {
   shiny::moduleServer(id, function(input, output, session) {
-    levels_present <- shiny::reactive(levels(droplevels(cohort()[[input$var]])))
+    samples <- shiny::reactive(sample_table(cohort()))
 
+    # choices follow the cohort; keep current selections, default to the
+    # two most frequent diagnoses
     shiny::observe({
-      lv <- levels_present()
-      keep1 <- intersect(shiny::isolate(input$group1), lv)
-      keep2 <- intersect(shiny::isolate(input$group2), lv)
-      shiny::updateSelectizeInput(
-        session,
-        "group1",
-        choices = lv,
-        selected = if (length(keep1)) keep1 else lv[1]
-      )
-      shiny::updateSelectizeInput(
-        session,
-        "group2",
-        choices = lv,
-        selected = if (length(keep2)) keep2 else lv[2]
-      )
+      s <- samples()
+      for (prefix in c("g1", "g2")) {
+        for (col in META_COLUMNS) {
+          id <- paste0(prefix, "_", col)
+          lv <- levels(droplevels(s[[col]]))
+          current <- intersect(shiny::isolate(input[[id]]), lv)
+          if (is.null(shiny::isolate(input[[id]])) && col == "diagnosis") {
+            current <- lv[if (prefix == "g1") 1 else 2]
+          }
+          shiny::updateSelectizeInput(
+            session,
+            id,
+            choices = lv,
+            selected = current
+          )
+        }
+      }
     }) |>
-      shiny::bindEvent(levels_present())
+      shiny::bindEvent(samples())
+
+    criteria <- function(prefix) {
+      stats::setNames(
+        purrr::map(META_COLUMNS, \(col) input[[paste0(prefix, "_", col)]]),
+        META_COLUMNS
+      )
+    }
 
     groups <- shiny::reactive({
+      c1 <- criteria("g1")
+      c2 <- criteria("g2")
       shiny::validate(
-        shiny::need(length(input$group1) > 0, "Select the levels of group 1."),
-        shiny::need(length(input$group2) > 0, "Select the levels of group 2."),
         shiny::need(
-          length(intersect(input$group1, input$group2)) == 0,
-          "Groups 1 and 2 must not share levels."
+          any(lengths(c1) > 0),
+          "Define group 1 with at least one feature."
+        ),
+        shiny::need(
+          any(lengths(c2) > 0),
+          "Define group 2 with at least one feature."
+        ),
+        shiny::need(!identical(c1, c2), "Groups 1 and 2 are identical.")
+      )
+      s <- samples()
+      sids1 <- group_samples(s, c1)
+      # samples matching both definitions stay in group 1
+      sids2 <- setdiff(group_samples(s, c2), sids1)
+      shiny::validate(
+        shiny::need(length(sids1) >= 2, "Group 1 has fewer than 2 samples."),
+        shiny::need(
+          length(sids2) >= 2,
+          "Group 2 has fewer than 2 samples (after removing samples in group 1)."
         )
       )
       list(
-        var = input$var,
-        g1 = input$group1,
-        g2 = input$group2,
-        label1 = paste(input$group1, collapse = " + "),
-        label2 = paste(input$group2, collapse = " + ")
+        sids1 = sids1,
+        sids2 = sids2,
+        overlap = length(intersect(sids1, group_samples(s, c2))),
+        label1 = group_label(c1),
+        label2 = group_label(c2)
       )
     })
 
-    output$group_info <- shiny::renderUI({
-      g <- groups()
-      s <- sample_table(cohort())
-      n1 <- sum(s[[g$var]] %in% g$g1)
-      n2 <- sum(s[[g$var]] %in% g$g2)
-      shiny::p(
-        class = "small text-body-secondary",
-        sprintf("%d vs %d samples", n1, n2)
-      )
+    output$g1_n <- shiny::renderText({
+      sprintf("%d samples", length(group_samples(samples(), criteria("g1"))))
+    })
+    output$g2_n <- shiny::renderText({
+      sprintf("%d samples", length(group_samples(samples(), criteria("g2"))))
     })
 
     stats <- shiny::reactive({
       g <- groups()
-      var <- rlang::sym(g$var)
       differential_response(
         cohort(),
-        .group1 = !!var %in% !!g$g1,
-        .group2 = !!var %in% !!g$g2,
+        .group1 = sid %in% !!g$sids1,
+        .group2 = sid %in% !!g$sids2,
         metric = !!rlang::sym(input$metric),
         test = input$test,
         padj_method = input$padj,
@@ -184,8 +257,8 @@ mod_volcano_server <- function(id, cohort, meta) {
     }) |>
       shiny::bindCache(
         meta()$pin_version,
-        cohort()$sid,
-        groups(),
+        groups()$sids1,
+        groups()$sids2,
         input$metric,
         input$test,
         input$padj,
@@ -194,11 +267,30 @@ mod_volcano_server <- function(id, cohort, meta) {
         input$fc
       )
 
+    output$summary <- shiny::renderUI({
+      g <- quiet(groups())
+      st <- quiet(stats())
+      kpi_line(
+        `Group 1` = list(
+          length(g$sids1),
+          if (g$overlap > 0) {
+            sprintf("samples, %d shared", g$overlap)
+          } else {
+            "samples"
+          }
+        ),
+        `Group 2` = list(length(g$sids2), "samples"),
+        `Drugs tested` = nrow(st),
+        `More sensitive` = sum(st$sensitivity == "more sensitive"),
+        `Less sensitive` = sum(st$sensitivity == "less sensitive")
+      )
+    })
+
     title <- shiny::reactive({
       g <- groups()
       sprintf("%s vs %s", g$label1, g$label2)
     })
-    output$title <- shiny::renderText(title())
+    output$title <- shiny::renderText(quiet(title()))
 
     plot <- shiny::reactive({
       shiny::validate(shiny::need(
@@ -206,6 +298,8 @@ mod_volcano_server <- function(id, cohort, meta) {
         "No drug could be tested for these groups."
       ))
       plot_volcano(
+        base_size = fig()$font,
+        base_family = fig()$family,
         cohort(),
         stats = stats(),
         unit = input$unit,
@@ -216,10 +310,12 @@ mod_volcano_server <- function(id, cohort, meta) {
       )
     })
 
+    fig <- figure_size(input, shiny::reactive(list(width = 6, height = 4)))
+
     output$plot <- ggiraph::renderGirafe(as_girafe(
-      plot(),
-      width = 6.5,
-      height = 4.6,
+      plot() + theme_app(),
+      width = fig()$width,
+      height = fig()$height,
       selection = "single"
     ))
 
@@ -234,20 +330,21 @@ mod_volcano_server <- function(id, cohort, meta) {
 
     output$drug_title <- shiny::renderText(sprintf(
       "%s by group",
-      selected_drug()
+      quiet(selected_drug())
     ))
 
     output$drug_plot <- ggiraph::renderGirafe({
-      g <- groups()
-      drug <- selected_drug()
+      g <- quiet(groups())
+      drug <- quiet(selected_drug())
+      labels <- c("Group 1", "Group 2")
       data <- cohort() |>
         dplyr::filter(.data$drug_name == drug) |>
         dplyr::mutate(
           group = dplyr::case_when(
-            .data[[g$var]] %in% g$g1 ~ g$label1,
-            .data[[g$var]] %in% g$g2 ~ g$label2
+            .data$sid %in% g$sids1 ~ labels[1],
+            .data$sid %in% g$sids2 ~ labels[2]
           ),
-          group = factor(.data$group, levels = c(g$label1, g$label2))
+          group = factor(.data$group, levels = labels)
         ) |>
         dplyr::filter(!is.na(.data$group))
       p <- plot_distribution(
@@ -259,14 +356,16 @@ mod_volcano_server <- function(id, cohort, meta) {
         comparisons = "all",
         test = input$test,
         unit = input$unit,
-        padj_method = "none"
+        padj_method = "none",
+        base_family = fig()$family
       ) +
+        theme_app() +
         ggplot2::theme(legend.position = "none")
-      as_girafe(p, width = 3.6, height = 4.6)
+      as_girafe(p, width = 3, height = 4)
     })
 
     output$stats <- DT::renderDT({
-      stats() |>
+      quiet(stats()) |>
         dplyr::select(
           Drug = "drug_name",
           n1 = "n1",
@@ -281,14 +380,35 @@ mod_volcano_server <- function(id, cohort, meta) {
         stats_table()
     })
 
+    # CSV: drpr column names, the effect named after its type
+    export <- shiny::reactive({
+      st <- stats()
+      g <- groups()
+      effect <- if (st$effect_type[1] == "log2FC") "log2fc" else "mean_diff"
+      st |>
+        dplyr::transmute(
+          .data$drug_name,
+          metric = input$metric,
+          group1 = g$label1,
+          group2 = g$label2,
+          .data$n1,
+          .data$n2,
+          .data$mean1,
+          .data$mean2,
+          "{effect}" := .data$effect,
+          .data$p_value,
+          .data$adj_p_value,
+          sensitivity = as.character(.data$sensitivity)
+        )
+    })
+
     register_downloads(
       output,
       plot = plot,
       meta = meta,
       prefix = "volcano",
-      table = stats,
-      width = 7.5,
-      height = 5.5
+      table = export,
+      size = fig
     )
   })
 }

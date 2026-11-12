@@ -121,15 +121,36 @@ board_features <- function(path = NULL) {
 #' of the `features` pin. Every version carries a semantic version label,
 #' release notes and the SHA-256 of the file so that a figure can always be
 #' traced back to the exact data it was drawn from.
+#'
+#' Bump the version following semantic versioning:
+#' * major: columns renamed or removed, or metric definitions changed
+#' * minor: samples or drugs added
+#' * patch: corrections of individual values or metadata
 #' @concept data
 #'
 #' @param file Path to the feature CSV
-#' @param version Semantic version label of the release, e.g. `"1.1.0"`
+#' @param version Semantic version label of the release, e.g. `"1.1.0"`.
+#'   Must be greater than the latest stored version.
 #' @param notes Character string describing what changed in this release
-#' @param board A pins board (see [board_features()])
+#' @param board A pins board (see [board_features()]). To release a version
+#'   with the app, use the board in the package source,
+#'   `board_features("inst/board")`.
 #' @param name Name of the pin
 #'
 #' @return The pins version identifier, invisibly
+#' @examples
+#' \dontrun{
+#' # from the package root
+#' pkgload::load_all()
+#' board <- board_features("inst/board")
+#' import_features(
+#'   "path/to/features.csv",
+#'   version = "1.1.0",
+#'   notes = "Added 40 relapse samples",
+#'   board = board
+#' )
+#' list_feature_versions(board)
+#' }
 #' @export
 import_features <- function(
   file,

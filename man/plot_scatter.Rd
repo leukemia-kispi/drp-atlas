@@ -25,7 +25,8 @@ plot_scatter(
   ylimits = NULL,
   quartile = list(x = 0.5, y = 0.5),
   legend_position = "right",
-  base_size = 12
+  base_size = 12,
+  base_family = ""
 )
 }
 \arguments{
@@ -69,6 +70,9 @@ lines in data units, or \code{NULL} for no lines}
 \item{legend_position}{Position of the legend}
 
 \item{base_size}{Base font size}
+
+\item{base_family}{Font family, e.g. \code{"Arial"}; \code{""} uses the device
+default}
 }
 \value{
 A \link[ggplot2]{ggplot} object
