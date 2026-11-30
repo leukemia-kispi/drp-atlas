@@ -67,3 +67,20 @@ test_that("the shipped board contains a loadable dataset", {
   expect_gte(nrow(versions), 1)
   expect_false(anyNA(versions$version))
 })
+
+test_that("the checksum check can be turned off", {
+  board <- pins::board_temp(versioned = TRUE)
+  csv <- write_fake_csv()
+  import_features(csv, "1.0.0", "x", board = board)
+  meta_path <- list.files(
+    board$path,
+    "data.txt",
+    recursive = TRUE,
+    full.names = TRUE
+  )
+  meta <- readLines(meta_path)
+  writeLines(sub("sha256: .*", "sha256: wrong", meta), meta_path)
+  expect_error(load_features(board = board), "Checksum")
+  withr::local_options(drpdash.verify_checksum = FALSE)
+  expect_s3_class(load_features(board = board), "tbl_df")
+})

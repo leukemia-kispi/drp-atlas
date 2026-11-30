@@ -827,3 +827,9 @@ a.action-button,
 .segmented .radio-inline {
   padding-left: 0 !important;
 }
+
+/* download in progress (WebAssembly builds fetch the file first) */
+.shiny-download-link.is-downloading {
+  opacity: 0.5;
+  pointer-events: none;
+}

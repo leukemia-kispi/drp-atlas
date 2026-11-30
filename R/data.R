@@ -245,6 +245,11 @@ list_feature_versions <- function(board = board_features(), name = "features") {
 #' @description
 #' Download one version of the feature CSV from the board, verify its checksum,
 #' and prepare it for analysis with [prepare_features()].
+#'
+#' The checksum check can be turned off with
+#' `options(drpdash.verify_checksum = FALSE)`. This is meant for builds in which
+#' the board was verified beforehand, e.g. in WebAssembly (shinylive), where
+#' `digest` returns wrong SHA-256 sums for files of this size.
 #' @concept data
 #'
 #' @inheritParams import_features
@@ -260,8 +265,11 @@ load_features <- function(
 ) {
   path <- pins::pin_download(board, name, version = pin_version)
   sha256 <- pins::pin_meta(board, name, version = pin_version)$user$sha256
+  verify <- isTRUE(getOption("drpdash.verify_checksum", TRUE))
   if (
-    !is.null(sha256) && digest::digest(file = path, algo = "sha256") != sha256
+    verify &&
+      !is.null(sha256) &&
+      digest::digest(file = path, algo = "sha256") != sha256
   ) {
     cli::cli_abort(
       "Checksum of {.path {basename(path)}} does not match its metadata."

@@ -87,10 +87,10 @@ app_ui <- function(versions) {
       theme = app_theme(),
       fillable = TRUE,
       header = shiny::tagList(
-        shiny::tags$head(shiny::tags$link(
-          rel = "stylesheet",
-          href = stylesheet_href()
-        )),
+        shiny::tags$head(
+          shiny::tags$link(rel = "stylesheet", href = stylesheet_href()),
+          if (in_webr()) shiny::tags$script(src = "drpdash/webr-downloads.js")
+        ),
         mod_filters_chips_ui("filters")
       ),
       sidebar = bslib::sidebar(

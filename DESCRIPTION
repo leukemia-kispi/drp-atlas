@@ -43,6 +43,7 @@ Imports:
 Suggests:
     chromote,
     pkgload,
+    ragg,
     shinytest2,
     testthat (>= 3.0.0),
     tidyr,

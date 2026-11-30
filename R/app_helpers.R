@@ -106,19 +106,44 @@ register_downloads <- function(
       )
     }
   }
+  devices <- plot_devices()
   output$dl_png <- shiny::downloadHandler(
     filename = function() download_name(prefix, meta(), "png"),
-    content = save_plot("png")
+    content = save_plot(devices$png)
   )
   output$dl_pdf <- shiny::downloadHandler(
     filename = function() download_name(prefix, meta(), "pdf"),
-    content = save_plot(grDevices::cairo_pdf)
+    content = save_plot(devices$pdf)
   )
   if (!is.null(table)) {
     output$dl_csv <- shiny::downloadHandler(
       filename = function() download_name(prefix, meta(), "csv"),
       content = function(file) readr::write_csv(table(), file, na = "")
     )
+  }
+}
+
+
+#' Whether R runs in WebAssembly (webR, e.g. a shinylive build)
+#' @noRd
+in_webr <- function() {
+  identical(R.version$os, "emscripten")
+}
+
+
+#' Graphics devices for the plot downloads
+#'
+#' In WebAssembly the Cairo devices crash on text layout (Pango), so PNGs are
+#' drawn with ragg and PDFs with the base `pdf()` device there.
+#' @noRd
+plot_devices <- function() {
+  if (in_webr()) {
+    list(
+      png = getExportedValue("ragg", "agg_png"),
+      pdf = grDevices::pdf
+    )
+  } else {
+    list(png = "png", pdf = grDevices::cairo_pdf)
   }
 }
 
@@ -175,7 +200,13 @@ figure_size <- function(input, auto) {
       width = if (valid(input$fig_width)) input$fig_width else a$width,
       height = if (valid(input$fig_height)) input$fig_height else a$height,
       font = a$font %||% 12,
-      family = input$font_family %||% ""
+      # the base pdf() device of WebAssembly builds knows Helvetica, which has
+      # the metrics of Arial
+      family = if (in_webr() && identical(input$font_family, "Arial")) {
+        "Helvetica"
+      } else {
+        input$font_family %||% ""
+      }
     )
   })
 }
