@@ -132,15 +132,53 @@ average_response <- function(
   if (length(metrics) == 0) {
     cli::cli_warn("No metric has been selected.")
   }
-  avg <- function(x) {
-    out <- FUN(x, na.rm = TRUE)
+  tbl <- dplyr::ungroup(tbl)
+  key <- group_ids(tbl, by)
+  for (m in metrics) {
+    tbl[[m]] <- average_within(tbl[[m]], key, FUN)
+  }
+  # one row per group, at its first occurrence
+  tbl[!duplicated(key), ]
+}
+
+
+#' Group ids of the rows of a table, numbered in sorted group order
+#' @noRd
+group_ids <- function(tbl, by) {
+  dplyr::group_indices(
+    dplyr::group_by(dplyr::ungroup(tbl), dplyr::across(dplyr::all_of(by)))
+  )
+}
+
+
+#' Replace each value by the average of its group
+#'
+#' Most groups hold a single measurement, which is its own mean or median, so
+#' with these only the repeated groups are averaged; other functions see
+#' every group. The average of an all-missing group is `NA`, not `NaN`.
+#' @param x Numeric vector
+#' @param key Group ids, see [group_ids()]
+#' @param FUN Averaging function, called with `na.rm = TRUE`
+#' @noRd
+average_within <- function(x, key, FUN = stats::median) {
+  avg <- function(v) {
+    out <- FUN(v, na.rm = TRUE)
     if (is.nan(out)) NA_real_ else out
   }
-  tbl |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(by))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(metrics), avg)) |>
-    dplyr::ungroup() |>
-    dplyr::distinct(dplyr::across(dplyr::all_of(by)), .keep_all = TRUE)
+  rows <- if (identical(FUN, stats::median) || identical(FUN, base::mean)) {
+    which(key %in% key[duplicated(key)])
+  } else {
+    seq_along(key)
+  }
+  if (length(rows)) {
+    g <- key[rows]
+    agg <- vapply(split(x[rows], g), avg, numeric(1))
+    x[rows] <- agg[as.character(g)]
+  }
+  if (is.numeric(x)) {
+    x[is.nan(x)] <- NA
+  }
+  x
 }
 
 

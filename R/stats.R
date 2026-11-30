@@ -20,13 +20,15 @@ aggregate_response <- function(tbl, metric, by, unit = c("sample", "patient")) {
   if (unit == "sample") {
     return(tbl)
   }
-  tbl |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(unique(c("pid", by))))) |>
-    dplyr::summarise(
-      "{metric}" := stats::median(.data[[metric]], na.rm = TRUE),
-      .groups = "drop"
-    ) |>
-    dplyr::filter(!is.na(.data[[metric]]))
+  keys <- unique(c("pid", by))
+  key <- group_ids(tbl, keys)
+  values <- average_within(tbl[[metric]], key, stats::median)
+  # one row per group, in sorted group order
+  first <- which(!duplicated(key))
+  first <- first[order(key[first])]
+  out <- tibble::as_tibble(tbl[first, keys])
+  out[[metric]] <- values[first]
+  out[!is.na(out[[metric]]), ]
 }
 
 
@@ -115,27 +117,53 @@ compare_groups <- function(
     return(empty)
   }
 
-  data |>
-    dplyr::group_by(.data$drug_name) |>
-    dplyr::group_modify(\(d, key) {
-      purrr::map(comparisons, \(pair) {
-        v1 <- d[[metric_name]][d[[x_name]] == pair[[1]]]
-        v2 <- d[[metric_name]][d[[x_name]] == pair[[2]]]
-        tibble::tibble(
-          group1 = pair[[1]],
-          group2 = pair[[2]],
-          n1 = length(v1),
-          n2 = length(v2),
-          median1 = if (length(v1)) stats::median(v1) else NA_real_,
-          median2 = if (length(v2)) stats::median(v2) else NA_real_,
-          p_value = two_sample_p(v1, v2, test)
-        )
-      }) |>
-        purrr::list_rbind()
-    }) |>
-    dplyr::ungroup() |>
+  # one result per drug and comparison, collected as vectors: building a
+  # tibble per comparison would take most of the time
+  drug <- data$drug_name
+  if (!is.factor(drug)) {
+    drug <- factor(drug, levels = sort(unique(drug), method = "radix"))
+  }
+  by_drug <- split(seq_len(nrow(data)), drug, drop = TRUE)
+  values <- data[[metric_name]]
+  groups <- as.character(data[[x_name]])
+  group1 <- vapply(comparisons, \(pair) as.character(pair[[1]]), "")
+  group2 <- vapply(comparisons, \(pair) as.character(pair[[2]]), "")
+  res <- vapply(
+    by_drug,
+    \(idx) {
+      v <- values[idx]
+      g <- groups[idx]
+      vapply(
+        seq_along(comparisons),
+        \(i) {
+          v1 <- v[g == group1[i]]
+          v2 <- v[g == group2[i]]
+          c(
+            length(v1),
+            length(v2),
+            if (length(v1)) stats::median(v1) else NA_real_,
+            if (length(v2)) stats::median(v2) else NA_real_,
+            two_sample_p(v1, v2, test)
+          )
+        },
+        numeric(5)
+      )
+    },
+    matrix(0, 5, length(comparisons))
+  )
+  res <- matrix(res, nrow = 5)
+  n_drugs <- length(by_drug)
+  tibble::tibble(
+    drug_name = rep(names(by_drug), each = length(comparisons)),
+    group1 = rep(group1, times = n_drugs),
+    group2 = rep(group2, times = n_drugs),
+    n1 = as.integer(res[1, ]),
+    n2 = as.integer(res[2, ]),
+    median1 = res[3, ],
+    median2 = res[4, ],
+    p_value = res[5, ]
+  ) |>
     dplyr::mutate(
-      drug_name = as.character(.data$drug_name),
       adj_p_value = stats::p.adjust(.data$p_value, method = padj_method),
       p_signif = signif_stars(.data$adj_p_value)
     )
