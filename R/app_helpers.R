@@ -5,12 +5,17 @@
 #' @param selection `"none"`, `"single"` or `"multiple"`
 #' @noRd
 as_girafe <- function(g, width = 10, height = 5.5, selection = "none") {
-  ggiraph::girafe(
+  # ggiraph in WebAssembly (0.8.x) predates font sets
+  girafe <- if (in_webr()) {
+    ggiraph::girafe
+  } else {
+    function(...) ggiraph::girafe(..., font_set = girafe_font_set())
+  }
+  girafe(
     ggobj = g,
     bg = "transparent",
     width_svg = width,
     height_svg = height,
-    font_set = girafe_font_set(),
     options = list(
       ggiraph::opts_sizing(rescale = TRUE),
       ggiraph::opts_hover(css = "stroke:#0071E3;stroke-width:2px;opacity:1;"),

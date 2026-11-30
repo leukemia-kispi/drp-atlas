@@ -10,3 +10,5 @@
 ^README\.md$
 ^\.github$
 ^rsconnect$
+^tools$
+^_site$

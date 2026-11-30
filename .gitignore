@@ -6,3 +6,4 @@ renv/library/
 renv/staging/
 renv/local/
 rsconnect/
+_site/

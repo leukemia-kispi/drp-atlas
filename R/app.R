@@ -15,7 +15,7 @@
 run_app <- function(board_path = NULL, ...) {
   board <- board_features(board_path)
   versions <- list_feature_versions(board)
-  shiny::addResourcePath("drpdash", system.file("app/www", package = "drpdash"))
+  shiny::addResourcePath("drpdash", app_www())
   shiny::shinyApp(
     ui = app_ui(versions),
     server = app_server(board, versions),
@@ -172,7 +172,17 @@ app_server <- function(board, versions = list_feature_versions(board)) {
 #' Stylesheet URL with a version stamp, so browsers never use a stale copy
 #' @noRd
 stylesheet_href <- function() {
-  path <- system.file("app/www/styles.css", package = "drpdash")
-  stamp <- if (nzchar(path)) as.integer(file.mtime(path)) else 0L
+  path <- file.path(app_www(), "styles.css")
+  stamp <- if (file.exists(path)) as.integer(file.mtime(path)) else 0L
   sprintf("drpdash/styles.css?v=%s", stamp)
+}
+
+
+#' Folder of the static web assets
+#'
+#' Set `options(drpdash.www = )` when the package is not installed, e.g. in a
+#' shinylive build that sources the R files.
+#' @noRd
+app_www <- function() {
+  getOption("drpdash.www") %||% system.file("app/www", package = "drpdash")
 }

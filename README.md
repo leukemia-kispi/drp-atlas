@@ -17,6 +17,19 @@ docker build -t drp-explorer .
 docker run -p 3838:3838 drp-explorer   # http://localhost:3838
 ```
 
+or in the browser (WebAssembly, no R server) with
+[shinylive](https://posit-dev.github.io/r-shinylive/):
+
+```sh
+Rscript tools/build-shinylive.R _site   # verifies checksums, exports _site/
+Rscript -e 'httpuv::runStaticServer("_site")'
+```
+
+The [shinylive workflow](.github/workflows/shinylive.yaml) publishes this
+build to GitHub Pages on every push to `master`. Set *Settings → Pages →
+Source* to *GitHub Actions* once. The whole board, every dataset version,
+is part of the published site.
+
 ## Views
 
 All views use the selected cohort and dataset version.
