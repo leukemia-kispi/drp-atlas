@@ -93,8 +93,13 @@ plot_volcano <- function(
         ""
       ),
       .tooltip = sprintf(
-        "<b>%s</b><br/>%s = %.3f<br/>adj. p = %s<br/>n = %d vs %d",
+        "<b>%s</b>%s<br/>%s = %.3f<br/>adj. p = %s<br/>n = %d vs %d",
         esc(.data$drug_name),
+        if ("biological_processes" %in% names(stats)) {
+          paste0("<br/>", esc(.data$biological_processes))
+        } else {
+          ""
+        },
         effect_type,
         .data$effect,
         format_p(.data$adj_p_value),

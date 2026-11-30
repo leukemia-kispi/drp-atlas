@@ -3,7 +3,9 @@
 #' @description
 #' Column specification of the feature CSV (one row per sample x drug x
 #' plate). Used to read and validate every
-#' dataset version.
+#' dataset version. `biological_processes`, `rank_logEC50` and
+#' `pctl_norm_logAUC` were added in version 1.1.0, `drp_informed` and `risk`
+#' in version 1.2.0; they are optional.
 #' @concept data
 #'
 #' @return A \link[readr]{cols} specification
@@ -15,12 +17,17 @@ feature_spec <- function() {
     diagnosis = readr::col_character(),
     disease_stage = readr::col_character(),
     subtype = readr::col_character(),
+    drp_informed = readr::col_character(),
+    risk = readr::col_character(),
     fresh = readr::col_character(),
     tissue = readr::col_character(),
     drug_name = readr::col_character(),
+    biological_processes = readr::col_character(),
     logEC50 = readr::col_double(),
+    rank_logEC50 = readr::col_double(),
     norm_logAUC = readr::col_double(),
     rank_norm_logAUC = readr::col_double(),
+    pctl_norm_logAUC = readr::col_character(),
     .default = readr::col_guess()
   )
 }
@@ -37,9 +44,17 @@ feature_spec <- function() {
 #' @return A \link[tibble]{tibble} of raw (not yet averaged) features
 #' @export
 read_features_csv <- function(file) {
+  # older versions lack the optional columns: only specify present ones
+  header <- names(readr::read_csv(
+    file,
+    n_max = 0,
+    col_types = readr::cols(.default = readr::col_character())
+  ))
+  spec <- feature_spec()
+  spec$cols <- spec$cols[intersect(names(spec$cols), header)]
   tbl <- readr::read_csv(
     file,
-    col_types = feature_spec(),
+    col_types = spec,
     na = c("", "NA"),
     progress = FALSE
   )
@@ -59,7 +74,10 @@ read_features_csv <- function(file) {
 #' @return `tbl`, invisibly
 #' @export
 validate_features <- function(tbl) {
-  required <- c("pid", "sid", "drug_name", META_COLUMNS, METRIC_COLUMNS)
+  required <- setdiff(
+    c("pid", "sid", "drug_name", META_COLUMNS, METRIC_COLUMNS),
+    OPTIONAL_COLUMNS
+  )
   missing <- setdiff(required, names(tbl))
   if (length(missing) > 0) {
     cli::cli_abort("Feature table lacks required column{?s} {.val {missing}}.")
@@ -67,7 +85,7 @@ validate_features <- function(tbl) {
   if (nrow(tbl) == 0) {
     cli::cli_abort("Feature table is empty.")
   }
-  for (col in METRIC_COLUMNS) {
+  for (col in intersect(METRIC_COLUMNS, names(tbl))) {
     if (!is.numeric(tbl[[col]])) {
       cli::cli_abort("Column {.field {col}} must be numeric.")
     }
@@ -77,9 +95,17 @@ validate_features <- function(tbl) {
       cli::cli_abort("Column {.field {col}} must not contain missing values.")
     }
   }
-  rank <- tbl$rank_norm_logAUC[!is.na(tbl$rank_norm_logAUC)]
-  if (any(rank < 0 | rank > 1)) {
-    cli::cli_abort("{.field rank_norm_logAUC} must lie within [0, 1].")
+  for (col in intersect(c("rank_norm_logAUC", "rank_logEC50"), names(tbl))) {
+    rank <- tbl[[col]][!is.na(tbl[[col]])]
+    if (any(rank < 0 | rank > 1)) {
+      cli::cli_abort("{.field {col}} must lie within [0, 1].")
+    }
+  }
+  pctl <- if ("pctl_norm_logAUC" %in% names(tbl)) tbl$pctl_norm_logAUC
+  if (!is.null(pctl) && !all(pctl %in% c(PCTL_LEVELS, NA))) {
+    cli::cli_abort(
+      "{.field pctl_norm_logAUC} must be one of {.val {PCTL_LEVELS}} or empty."
+    )
   }
   sample_patients <- dplyr::distinct(tbl, .data$sid, .data$pid)
   if (anyDuplicated(sample_patients$sid)) {

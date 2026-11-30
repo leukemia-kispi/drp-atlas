@@ -12,6 +12,8 @@ A \link[readr]{cols} specification
 \description{
 Column specification of the feature CSV (one row per sample x drug x
 plate). Used to read and validate every
-dataset version.
+dataset version. \code{biological_processes}, \code{rank_logEC50} and
+\code{pctl_norm_logAUC} were added in version 1.1.0, \code{drp_informed} and \code{risk}
+in version 1.2.0; they are optional.
 }
 \concept{data}

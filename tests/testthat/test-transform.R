@@ -66,3 +66,58 @@ test_that("export_features keeps the CSV column names and order", {
   expect_type(out$drug_name, "character")
   expect_equal(sum(out$highlighted), sum(f$sid == f$sid[1]))
 })
+
+test_that("prepare_features fills the columns missing in older versions", {
+  f <- fake_features()
+  expect_true(all(OPTIONAL_COLUMNS %in% names(f)))
+  expect_true(all(f$rank_logEC50 > 0 & f$rank_logEC50 <= 1))
+  expect_equal(levels(f$biological_processes), NA_LEVEL)
+  expect_true(all(is.na(f$pctl_norm_logAUC)))
+})
+
+test_that("prepare_features keeps the columns of newer versions", {
+  raw <- fake_features_raw() |>
+    dplyr::mutate(
+      biological_processes = dplyr::if_else(
+        drug_name %in% c("DrugA", "DrugB"),
+        "Cell cycle",
+        "Other"
+      ),
+      rank_logEC50 = 0.5,
+      pctl_norm_logAUC = rep_len(c("<P10", NA, ">P90"), dplyr::n())
+    )
+  f <- prepare_features(raw)
+  expect_equal(levels(f$biological_processes), c("Cell cycle", "Other"))
+  expect_true(all(f$rank_logEC50 == 0.5))
+  # the empty middle band is named
+  expect_equal(levels(f$pctl_norm_logAUC), PCTL_LEVELS)
+  expect_true("P33-P66" %in% f$pctl_norm_logAUC)
+
+  out <- export_features(f)
+  expect_type(out$biological_processes, "character")
+  expect_type(out$pctl_norm_logAUC, "character")
+
+  st <- tibble::tibble(drug_name = c("DrugA", "DrugD"), p = 1:2)
+  ann <- add_drug_annotations(st, f)
+  expect_equal(as.character(ann$biological_processes), c("Cell cycle", "Other"))
+})
+
+test_that("validate_features rejects unknown percentile classes", {
+  raw <- fake_features_raw()
+  raw$pctl_norm_logAUC <- "P50"
+  expect_error(validate_features(raw), "pctl_norm_logAUC")
+})
+
+test_that("risk and drp_informed are optional metadata in clinical order", {
+  f <- fake_features()
+  expect_equal(levels(f$risk), NA_LEVEL)
+  raw <- fake_features_raw() |>
+    dplyr::mutate(
+      risk = rep_len(c("HR", "SR", "MR"), dplyr::n()),
+      drp_informed = rep_len(c("Non-DRP-informed", "DRP-informed"), dplyr::n())
+    )
+  f <- prepare_features(raw)
+  expect_equal(levels(f$risk), c("SR", "MR", "HR"))
+  expect_equal(levels(f$drp_informed), c("DRP-informed", "Non-DRP-informed"))
+  expect_true(all(c("risk", "drp_informed") %in% names(sample_table(f))))
+})

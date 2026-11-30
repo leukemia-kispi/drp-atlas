@@ -1,10 +1,42 @@
 #' Sample metadata columns of the feature table
 #' @noRd
-META_COLUMNS <- c("diagnosis", "disease_stage", "subtype", "tissue", "fresh")
+META_COLUMNS <- c(
+  "diagnosis",
+  "disease_stage",
+  "subtype",
+  "risk",
+  "drp_informed",
+  "tissue",
+  "fresh"
+)
 
 #' Drug response metrics of the feature table
 #' @noRd
-METRIC_COLUMNS <- c("norm_logAUC", "rank_norm_logAUC", "logEC50")
+METRIC_COLUMNS <- c(
+  "norm_logAUC",
+  "rank_norm_logAUC",
+  "logEC50",
+  "rank_logEC50"
+)
+
+#' Drug annotation columns of the feature table (one value per drug)
+#' @noRd
+DRUG_COLUMNS <- "biological_processes"
+
+#' Per sample x drug response classes of the feature table
+#' @noRd
+CLASS_COLUMNS <- "pctl_norm_logAUC"
+
+#' Columns added in later dataset versions; filled in by [prepare_features()]
+#' when missing
+#' @noRd
+OPTIONAL_COLUMNS <- c(
+  "risk",
+  "drp_informed",
+  "rank_logEC50",
+  DRUG_COLUMNS,
+  CLASS_COLUMNS
+)
 
 #' Display labels
 #' @noRd
@@ -12,6 +44,8 @@ META_LABELS <- c(
   diagnosis = "Diagnosis",
   disease_stage = "Disease stage",
   subtype = "Subtype",
+  risk = "Risk group",
+  drp_informed = "DRP-informed",
   tissue = "Tissue",
   fresh = "Fresh / frozen"
 )
@@ -20,13 +54,27 @@ META_LABELS <- c(
 METRIC_LABELS <- c(
   norm_logAUC = "norm logAUC",
   rank_norm_logAUC = "rank norm logAUC",
-  logEC50 = "logEC50"
+  logEC50 = "logEC50",
+  rank_logEC50 = "rank logEC50"
 )
+
+#' @noRd
+DRUG_LABELS <- c(biological_processes = "Biological process")
+
+#' @noRd
+CLASS_LABELS <- c(pctl_norm_logAUC = "norm logAUC percentile")
+
+#' Percentile classes of `pctl_norm_logAUC`, from sensitive to resistant; the
+#' dataset leaves the middle band empty
+#' @noRd
+PCTL_LEVELS <- c("<P10", "<P33", "P33-P66", ">P66", ">P90")
 
 #' Levels that follow a clinical rather than a frequency order
 #' @noRd
 LEVEL_ORDER <- list(
-  disease_stage = c("Initial diagnosis", "1st relapse", "Higher relapse")
+  disease_stage = c("Initial diagnosis", "1st relapse", "Higher relapse"),
+  risk = c("SR", "MR", "HR"),
+  drp_informed = c("DRP-informed", "Non-DRP-informed")
 )
 
 #' Replacement for missing metadata
@@ -46,7 +94,14 @@ NA_LEVEL <- "Unspecified"
 #' @return Character vector of labels
 #' @export
 column_label <- function(x) {
-  labels <- c(META_LABELS, METRIC_LABELS, drug_name = "Drug", group = "Group")
+  labels <- c(
+    META_LABELS,
+    METRIC_LABELS,
+    DRUG_LABELS,
+    CLASS_LABELS,
+    drug_name = "Drug",
+    group = "Group"
+  )
   out <- unname(labels[x])
   ifelse(is.na(out), stringr::str_replace_all(x, "_", " "), out)
 }
@@ -103,14 +158,16 @@ average_response <- function(
 #' @return A \link[tibble]{tibble} with one row per sample and drug
 #' @export
 prepare_features <- function(tbl) {
+  tbl <- add_optional_columns(tbl)
   tbl |>
     average_response(dplyr::all_of(METRIC_COLUMNS), FUN = stats::median) |>
     dplyr::mutate(
       dplyr::across(
-        dplyr::all_of(META_COLUMNS),
+        dplyr::all_of(c(META_COLUMNS, DRUG_COLUMNS)),
         \(x) dplyr::coalesce(x, NA_LEVEL)
       ),
-      dplyr::across(dplyr::all_of(META_COLUMNS), \(x) {
+      pctl_norm_logAUC = factor(.data$pctl_norm_logAUC, levels = PCTL_LEVELS),
+      dplyr::across(dplyr::all_of(c(META_COLUMNS, DRUG_COLUMNS)), \(x) {
         order_levels(x, dplyr::cur_column())
       }),
       sample_label = compute_patient_sample_descriptor(
@@ -133,12 +190,42 @@ prepare_features <- function(tbl) {
     dplyr::arrange(.data$sid, .data$drug_name)
 }
 
+#' Add the columns of later dataset versions to older ones
+#'
+#' `rank_logEC50` is computed per drug on the raw table as in the dataset,
+#' missing metadata (`risk`, `drp_informed`) and drug annotations become `NA`
+#' ("Unspecified"). In `pctl_norm_logAUC` the
+#' dataset leaves the middle band P33-P66 empty; it is named here.
+#' @noRd
+add_optional_columns <- function(tbl) {
+  if (!"rank_logEC50" %in% names(tbl)) {
+    tbl <- calculate_rank(tbl, .data$logEC50, name = "rank_logEC50")
+  }
+  for (col in c("risk", "drp_informed", DRUG_COLUMNS)) {
+    tbl[[col]] <- tbl[[col]] %||% NA_character_
+  }
+  if ("pctl_norm_logAUC" %in% names(tbl)) {
+    tbl$pctl_norm_logAUC <- dplyr::if_else(
+      is.na(tbl$pctl_norm_logAUC) & !is.na(tbl$norm_logAUC),
+      "P33-P66",
+      tbl$pctl_norm_logAUC
+    )
+  } else {
+    tbl$pctl_norm_logAUC <- NA_character_
+  }
+  tbl
+}
+
 #' Order factor levels clinically if known, else by sample frequency
 #' @noRd
 order_levels <- function(x, column) {
   if (column %in% names(LEVEL_ORDER)) {
     lv <- LEVEL_ORDER[[column]]
     lv <- c(lv[lv %in% x], sort(setdiff(unique(x), c(lv, NA_LEVEL))))
+  } else if (column %in% DRUG_COLUMNS) {
+    # drug annotations: alphabetical, "Other" last
+    lv <- sort(setdiff(unique(x), c("Other", NA_LEVEL)))
+    lv <- c(lv, intersect("Other", x))
   } else {
     lv <- names(sort(table(x), decreasing = TRUE))
     lv <- setdiff(lv, NA_LEVEL)

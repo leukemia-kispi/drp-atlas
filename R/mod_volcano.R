@@ -253,7 +253,8 @@ mod_volcano_server <- function(id, cohort, meta) {
         unit = input$unit,
         sig_level = input$sig,
         log2fc_level = input$fc
-      )
+      ) |>
+        add_drug_annotations(cohort())
     }) |>
       shiny::bindCache(
         meta()$pin_version,
@@ -368,6 +369,7 @@ mod_volcano_server <- function(id, cohort, meta) {
       quiet(stats()) |>
         dplyr::select(
           Drug = "drug_name",
+          Process = "biological_processes",
           n1 = "n1",
           n2 = "n2",
           `Mean 1` = "mean1",
@@ -388,6 +390,10 @@ mod_volcano_server <- function(id, cohort, meta) {
       st |>
         dplyr::transmute(
           .data$drug_name,
+          biological_processes = dplyr::na_if(
+            as.character(.data$biological_processes),
+            NA_LEVEL
+          ),
           metric = input$metric,
           group1 = g$label1,
           group2 = g$label2,

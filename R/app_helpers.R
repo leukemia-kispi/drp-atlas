@@ -246,9 +246,10 @@ export_features <- function(data, highlight = NULL) {
     dplyr::mutate(
       fqid = .data$sample_label,
       dplyr::across(
-        dplyr::all_of(META_COLUMNS),
+        dplyr::all_of(c(META_COLUMNS, DRUG_COLUMNS)),
         \(x) dplyr::na_if(as.character(x), NA_LEVEL)
       ),
+      dplyr::across(dplyr::all_of(CLASS_COLUMNS), as.character),
       drug_name = as.character(.data$drug_name)
     ) |>
     dplyr::select(
@@ -261,6 +262,26 @@ export_features <- function(data, highlight = NULL) {
     out$highlighted <- out$sid %in% highlight
   }
   out
+}
+
+
+#' Add the drug annotations (biological process) to per-drug results
+#'
+#' @param tbl Table with a `drug_name` column, e.g. from
+#'   [differential_response()]
+#' @param features Prepared feature table
+#' @noRd
+add_drug_annotations <- function(tbl, features) {
+  annotations <- features |>
+    dplyr::distinct(
+      .data$drug_name,
+      dplyr::across(dplyr::all_of(DRUG_COLUMNS))
+    ) |>
+    dplyr::mutate(drug_name = as.character(.data$drug_name))
+  tbl |>
+    dplyr::select(-dplyr::any_of(DRUG_COLUMNS)) |>
+    dplyr::mutate(drug_name = as.character(.data$drug_name)) |>
+    dplyr::left_join(annotations, by = "drug_name")
 }
 
 
@@ -338,16 +359,20 @@ format_kpi <- function(x) {
 }
 
 
-#' Grouped choices for "Color by": metadata and metrics
+#' Grouped choices for "Color by": metadata, drug annotations and metrics
 #'
 #' @param none Label of the "no color" option (value `""`), or `NULL`
 #' @param meta Include metadata columns
 #' @param metrics Metric columns to include
+#' @param drug Include drug annotations (e.g. biological process)
+#' @param classes Include response classes (e.g. norm logAUC percentile)
 #' @noRd
 color_choices <- function(
   none = "None",
   meta = TRUE,
-  metrics = METRIC_COLUMNS
+  metrics = METRIC_COLUMNS,
+  drug = TRUE,
+  classes = TRUE
 ) {
   out <- list()
   if (!is.null(none)) {
@@ -356,10 +381,37 @@ color_choices <- function(
   if (meta) {
     out$Metadata <- meta_choices()
   }
-  if (length(metrics)) {
-    out$Metric <- metric_choices(metrics)
+  if (drug) {
+    out$Drug <- stats::setNames(DRUG_COLUMNS, unname(DRUG_LABELS[DRUG_COLUMNS]))
+  }
+  if (length(metrics) || classes) {
+    out$Metric <- c(
+      metric_choices(metrics),
+      if (classes) {
+        stats::setNames(CLASS_COLUMNS, unname(CLASS_LABELS[CLASS_COLUMNS]))
+      }
+    )
   }
   out
+}
+
+
+#' Palette that suits a "Color by" column
+#'
+#' The named palette of the column if it has one, else the default
+#' continuous palette for metrics and the default discrete one otherwise.
+#' @noRd
+default_palette <- function(column) {
+  if (!nzchar(column %||% "")) {
+    return(NULL)
+  }
+  if (!is.null(resolve_palette("auto", column))) {
+    "auto"
+  } else if (column %in% METRIC_COLUMNS) {
+    "orange_violet"
+  } else {
+    "tol"
+  }
 }
 
 

@@ -53,7 +53,7 @@ mod_rank_ui <- function(id) {
         shiny::selectInput(
           ns("color"),
           "Color by",
-          choices = color_choices(none = NULL),
+          choices = color_choices(none = NULL, drug = FALSE),
           selected = "norm_logAUC"
         ),
         shiny::selectizeInput(
@@ -205,15 +205,10 @@ mod_rank_server <- function(id, features, cohort, meta) {
     ranked <- shiny::reactive({
       metric <- rlang::sym(input$metric)
       if (input$reference == "dataset") {
-        # the exported rank_norm_logAUC was computed on the full dataset
-        ref <- if (input$metric == "norm_logAUC") {
-          features()
-        } else {
-          calculate_rank(features(), !!metric, name = "rank")
-        }
-        if (input$metric == "norm_logAUC") {
-          ref$rank <- ref$rank_norm_logAUC
-        }
+        # the dataset ranks (rank_norm_logAUC, rank_logEC50) were computed on
+        # the full dataset
+        ref <- features()
+        ref$rank <- ref[[paste0("rank_", input$metric)]]
         ref |> dplyr::filter(.data$sid %in% cohort()$sid)
       } else {
         calculate_rank(cohort(), !!metric, name = "rank")
@@ -221,6 +216,16 @@ mod_rank_server <- function(id, features, cohort, meta) {
     })
 
     sample_mode <- shiny::reactive(input$mode == "sample")
+
+    # the palette follows "Color by": named palette, else continuous/discrete
+    shiny::observe({
+      color <- if (sample_mode()) input$color_sample else input$color
+      palette <- default_palette(color)
+      if (!is.null(palette)) {
+        shiny::updateSelectInput(session, "palette", selected = palette)
+      }
+    }) |>
+      shiny::bindEvent(input$color, input$color_sample, ignoreInit = TRUE)
 
     plot <- shiny::reactive({
       shiny::req(input$qy)

@@ -32,6 +32,16 @@ mod_distribution_ui <- function(id) {
         ns("mode"),
         c("Drugs" = "drugs", "Groups" = "groups")
       ),
+      shiny::selectizeInput(
+        ns("processes"),
+        "Biological process",
+        choices = NULL,
+        multiple = TRUE,
+        options = list(
+          placeholder = "All processes",
+          plugins = list("remove_button")
+        )
+      ),
       shiny::div(
         class = "label-row",
         shiny::tags$label(
@@ -245,7 +255,14 @@ mod_distribution_ui <- function(id) {
 
 mod_distribution_server <- function(id, cohort, meta) {
   shiny::moduleServer(id, function(input, output, session) {
-    drug_levels <- shiny::reactive(levels(droplevels(cohort()$drug_name)))
+    # drugs of the cohort, restricted to the selected biological processes
+    drug_levels <- shiny::reactive({
+      d <- cohort()
+      if (length(input$processes)) {
+        d <- dplyr::filter(d, .data$biological_processes %in% input$processes)
+      }
+      levels(droplevels(d$drug_name))
+    })
 
     # choices depend on the cohort; keep the current selection where possible
     shiny::observe({
@@ -263,6 +280,13 @@ mod_distribution_server <- function(id, cohort, meta) {
         choices = drugs,
         selected = selected,
         server = TRUE
+      )
+      processes <- levels(droplevels(f$biological_processes))
+      shiny::updateSelectizeInput(
+        session,
+        "processes",
+        choices = processes,
+        selected = intersect(shiny::isolate(input$processes), processes)
       )
       shiny::updateSelectizeInput(
         session,
@@ -286,7 +310,33 @@ mod_distribution_server <- function(id, cohort, meta) {
         server = TRUE
       )
     }) |>
-      shiny::bindEvent(input$drugs_all)
+      shiny::bindEvent(
+        input$drugs_all,
+        input$processes,
+        ignoreNULL = FALSE,
+        ignoreInit = TRUE
+      )
+
+    # the palette follows "Color by": named palette, else continuous/discrete
+    shiny::observe({
+      palette <- default_palette(input$color)
+      if (!is.null(palette)) {
+        shiny::updateSelectInput(session, "palette", selected = palette)
+      }
+    }) |>
+      shiny::bindEvent(input$color, ignoreInit = TRUE)
+
+    shiny::observe({
+      palette <- default_palette(input$highlight_color)
+      if (!is.null(palette)) {
+        shiny::updateSelectInput(
+          session,
+          "highlight_palette",
+          selected = palette
+        )
+      }
+    }) |>
+      shiny::bindEvent(input$highlight_color, ignoreInit = TRUE)
 
     shiny::observe({
       shiny::updateSelectizeInput(
@@ -572,9 +622,12 @@ mod_distribution_server <- function(id, cohort, meta) {
         "No comparisons."
       ))
       s |>
+        add_drug_annotations(cohort()) |>
+        dplyr::relocate("biological_processes", .after = "drug_name") |>
         dplyr::arrange(.data$adj_p_value) |>
         dplyr::rename(
           Drug = "drug_name",
+          Process = "biological_processes",
           `Group 1` = "group1",
           `Group 2` = "group2",
           `Median 1` = "median1",
@@ -592,11 +645,17 @@ mod_distribution_server <- function(id, cohort, meta) {
       if (group_mode() && !is.null(s) && nrow(s) > 0) {
         return(
           s |>
+            add_drug_annotations(cohort()) |>
             dplyr::mutate(
+              biological_processes = dplyr::na_if(
+                as.character(.data$biological_processes),
+                NA_LEVEL
+              ),
               feature = input$x,
               metric = input$metric,
               .after = "drug_name"
             ) |>
+            dplyr::relocate("biological_processes", .after = "drug_name") |>
             dplyr::arrange(.data$adj_p_value)
         )
       }

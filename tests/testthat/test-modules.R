@@ -214,3 +214,16 @@ test_that("quiet() turns validation messages into silent stops", {
   expect_equal(conditionMessage(err), "")
   expect_error(quiet(stop("other")), "other")
 })
+
+test_that("the palette follows the Color by column", {
+  expect_equal(default_palette("subtype"), "auto")
+  expect_equal(default_palette("biological_processes"), "auto")
+  expect_equal(default_palette("pctl_norm_logAUC"), "auto")
+  expect_equal(default_palette("norm_logAUC"), "orange_violet")
+  expect_equal(default_palette("tissue"), "tol")
+  expect_null(default_palette(""))
+  choices <- color_choices()
+  expect_true("biological_processes" %in% unlist(choices))
+  expect_true("pctl_norm_logAUC" %in% unlist(choices))
+  expect_false("biological_processes" %in% unlist(color_choices(drug = FALSE)))
+})

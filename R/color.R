@@ -240,6 +240,15 @@ named_palettes <- function() {
       `1st relapse` = "#C77CFF",
       `Higher relapse` = "#e67db0"
     ),
+    risk = c(
+      SR = "#7FB3A0",
+      MR = "#E0A55A",
+      HR = "#C25539"
+    ),
+    drp_informed = c(
+      `DRP-informed` = "#694A82",
+      `Non-DRP-informed` = "#BDBDBD"
+    ),
     biological_process = c(
       `ABL signaling` = "#FF64B0",
       `Cell cycle` = "#F564DE",
@@ -254,7 +263,16 @@ named_palettes <- function() {
       `Protein turnover` = "#BD9B00",
       `RAS/RAF/MAPK signaling` = "#E08A09",
       `RTK signaling` = "#F8766D",
+      Transcription = "#6B4C9A",
+      Translation = "#8C564B",
       Other = "gray"
+    ),
+    pctl_norm_logAUC = c(
+      `<P10` = "#C25539",
+      `<P33` = "#E0A28F",
+      `P33-P66` = "#E5E5E5",
+      `>P66` = "#A592B4",
+      `>P90` = "#694A82"
     )
   )
 }
@@ -270,6 +288,7 @@ named_palettes <- function() {
 #' @noRd
 resolve_palette <- function(palette, column = NULL) {
   named <- named_palettes()
+  named$biological_processes <- named$biological_process
   if (
     is.null(palette) || identical(palette, "auto") || identical(palette, "")
   ) {
@@ -325,7 +344,10 @@ palette_choices <- function() {
     Categorical = c(
       "Subtype colors" = "subtype",
       "Disease stage colors" = "disease_stage",
+      "Risk group colors" = "risk",
+      "DRP-informed colors" = "drp_informed",
       "Biological process colors" = "biological_process",
+      "Percentile colors" = "pctl_norm_logAUC",
       "Tol" = "tol",
       "Miller" = "miller",
       "Miller bright" = "miller_bright",

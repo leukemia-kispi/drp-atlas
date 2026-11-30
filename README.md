@@ -39,11 +39,11 @@ pkgload::load_all()
 board <- board_features("inst/board")
 import_features(
   "path/to/features.csv",
-  version = "1.1.0",
-  notes = "Added 40 relapse samples",
+  version = "1.2.0",
+  notes = "Added new drugs and samples",
   board = board
 )
 list_feature_versions(board)
 ```
 
-Major versions for breaking changes to the schema, minor versions for addition of samples or drugs, and patch versions for corrections.
+Major versions for breaking changes to the schema, minor versions for non-breaking changes and addition of samples or drugs, and patch versions for corrections.
