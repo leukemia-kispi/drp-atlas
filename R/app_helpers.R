@@ -10,6 +10,7 @@ as_girafe <- function(g, width = 10, height = 5.5, selection = "none") {
     bg = "transparent",
     width_svg = width,
     height_svg = height,
+    font_set = girafe_font_set(),
     options = list(
       ggiraph::opts_sizing(rescale = TRUE),
       ggiraph::opts_hover(css = "stroke:#0071E3;stroke-width:2px;opacity:1;"),
@@ -38,6 +39,22 @@ as_girafe <- function(g, width = 10, height = 5.5, selection = "none") {
     )
   )
 }
+
+
+#' Font set of the interactive plots, resolved once per R process
+#'
+#' [ggiraph::girafe()] otherwise resolves its default font set on every call
+#' by scanning the system fonts, about a quarter of the render time.
+#' @noRd
+girafe_font_set <- local({
+  cached <- NULL
+  function() {
+    if (is.null(cached)) {
+      cached <<- gdtools::font_set_liberation()
+    }
+    cached
+  }
+})
 
 
 #' File name for downloads: <prefix>_v<version>_<date>.<ext>

@@ -447,7 +447,19 @@ mod_distribution_server <- function(id, cohort, meta) {
         unit = input$unit,
         padj_method = input$padj
       )
-    })
+    }) |>
+      shiny::bindCache(
+        meta()$pin_version,
+        cohort()$sid,
+        input$drugs,
+        input$min_n,
+        input$x,
+        input$metric,
+        comparisons(),
+        input$test,
+        input$unit,
+        input$padj
+      )
 
     # drugs shown between groups: strongest difference first
     group_drugs <- shiny::reactive({
