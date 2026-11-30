@@ -192,13 +192,22 @@ figure_inputs <- function(ns) {
 #'   inputs, optionally with the font size `font` (default 12)
 #' @return Reactive returning `list(width, height, font, family)`
 #' @noRd
-figure_size <- function(input, auto) {
+figure_size <- function(input, auto, debounce_ms = 500) {
+  # typed sizes apply once typing pauses, not on every keystroke
+  typed <- shiny::reactive(list(
+    width = input$fig_width,
+    height = input$fig_height
+  ))
+  if (debounce_ms > 0) {
+    typed <- shiny::debounce(typed, debounce_ms)
+  }
   shiny::reactive({
     valid <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0
     a <- auto()
+    t <- typed()
     list(
-      width = if (valid(input$fig_width)) input$fig_width else a$width,
-      height = if (valid(input$fig_height)) input$fig_height else a$height,
+      width = if (valid(t$width)) t$width else a$width,
+      height = if (valid(t$height)) t$height else a$height,
       font = a$font %||% 12,
       # the base pdf() device of WebAssembly builds knows Helvetica, which has
       # the metrics of Arial
@@ -412,6 +421,46 @@ default_palette <- function(column) {
   } else {
     "tol"
   }
+}
+
+
+#' Input whose value follows another input
+#'
+#' When `trigger` changes, the value of `value()` applies at once and is sent
+#' to the input with `update()`; otherwise the user's choice applies. Outputs
+#' that read the returned reactive instead of `input[[id]]` therefore render
+#' once, rather than first with the stale value and again when the browser
+#' echoes the update.
+#'
+#' @param input Module input
+#' @param id Id of the following input
+#' @param trigger Reactive whose change resets the input
+#' @param value Function returning the new value, or `NULL` to keep it
+#' @param update Function sending a value to the input
+#' @param ignoreInit Skip the trigger's initial value
+#' @return Reactive returning the effective value of the input
+#' @noRd
+follow_input <- function(input, id, trigger, value, update, ignoreInit = TRUE) {
+  current <- shiny::reactiveVal(NULL)
+  set <- function(v) {
+    # the echo of a number may come back as an integer
+    if (!isTRUE(all.equal(current(), v))) current(v)
+  }
+  # before outputs (priority 0), so they never see the stale value
+  shiny::observeEvent(input[[id]], set(input[[id]]), priority = 100)
+  shiny::observeEvent(
+    trigger(),
+    {
+      v <- value()
+      if (!is.null(v)) {
+        set(v)
+        update(v)
+      }
+    },
+    ignoreInit = ignoreInit,
+    priority = 100
+  )
+  shiny::reactive(current() %||% input[[id]])
 }
 
 

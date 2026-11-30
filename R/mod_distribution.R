@@ -318,25 +318,22 @@ mod_distribution_server <- function(id, cohort, meta) {
       )
 
     # the palette follows "Color by": named palette, else continuous/discrete
-    shiny::observe({
-      palette <- default_palette(input$color)
-      if (!is.null(palette)) {
-        shiny::updateSelectInput(session, "palette", selected = palette)
+    palette <- follow_input(
+      input,
+      "palette",
+      trigger = shiny::reactive(input$color),
+      value = \() default_palette(input$color),
+      update = \(v) shiny::updateSelectInput(session, "palette", selected = v)
+    )
+    highlight_palette_input <- follow_input(
+      input,
+      "highlight_palette",
+      trigger = shiny::reactive(input$highlight_color),
+      value = \() default_palette(input$highlight_color),
+      update = \(v) {
+        shiny::updateSelectInput(session, "highlight_palette", selected = v)
       }
-    }) |>
-      shiny::bindEvent(input$color, ignoreInit = TRUE)
-
-    shiny::observe({
-      palette <- default_palette(input$highlight_color)
-      if (!is.null(palette)) {
-        shiny::updateSelectInput(
-          session,
-          "highlight_palette",
-          selected = palette
-        )
-      }
-    }) |>
-      shiny::bindEvent(input$highlight_color, ignoreInit = TRUE)
+    )
 
     shiny::observe({
       shiny::updateSelectizeInput(
@@ -363,22 +360,25 @@ mod_distribution_server <- function(id, cohort, meta) {
     shiny::observe({
       shiny::req(input$x)
       lv <- levels(droplevels(cohort()[[input$x]]))
+      # keep the reference group if the new cohort still has it
+      current <- shiny::isolate(input$reference)
       shiny::updateSelectInput(
         session,
         "reference",
         choices = lv,
-        selected = lv[1]
+        selected = if (isTRUE(current %in% lv)) current else lv[1]
       )
     }) |>
       shiny::bindEvent(cohort(), input$x)
 
     # sorting follows the metric unless drugs are sorted by name
-    shiny::observe({
-      if (!identical(input$sort_by, "drug_name")) {
-        shiny::updateSelectInput(session, "sort_by", selected = input$metric)
-      }
-    }) |>
-      shiny::bindEvent(input$metric)
+    sort_by <- follow_input(
+      input,
+      "sort_by",
+      trigger = shiny::reactive(input$metric),
+      value = \() if (!identical(sort_by(), "drug_name")) input$metric,
+      update = \(v) shiny::updateSelectInput(session, "sort_by", selected = v)
+    )
 
     group_mode <- shiny::reactive(input$mode == "groups")
 
@@ -489,7 +489,7 @@ mod_distribution_server <- function(id, cohort, meta) {
       }
     })
     highlight_palette <- shiny::reactive({
-      if (nzchar(input$highlight_color %||% "")) input$highlight_palette
+      if (nzchar(input$highlight_color %||% "")) highlight_palette_input()
     })
 
     plot <- shiny::reactive({
@@ -506,7 +506,7 @@ mod_distribution_server <- function(id, cohort, meta) {
           x = !!rlang::sym(input$x),
           metric = !!rlang::sym(input$metric),
           color_fill = !!color,
-          palette = input$palette,
+          palette = palette(),
           highlight_fill = !!highlight_fill(),
           highlight_palette = highlight_palette(),
           selected_labels = !!(if (isTRUE(input$labels)) TRUE),
@@ -522,13 +522,13 @@ mod_distribution_server <- function(id, cohort, meta) {
           .point_mask = sid %in% !!highlight,
           metric = !!rlang::sym(input$metric),
           color_fill = !!color,
-          palette = input$palette,
+          palette = palette(),
           highlight_fill = !!highlight_fill(),
           highlight_palette = highlight_palette(),
           selected_labels = !!(if (isTRUE(input$labels)) TRUE),
           add_boxplot = input$boxplot,
           add_line = length(highlight) > 0,
-          sort_by = !!rlang::sym(input$sort_by %||% input$metric),
+          sort_by = !!rlang::sym(sort_by() %||% input$metric),
           n_levels = n_shown(),
           decreasing = identical(input$order, "desc"),
           sort_samples = sort_samples(),
@@ -562,18 +562,18 @@ mod_distribution_server <- function(id, cohort, meta) {
           tolower(column_label(input$x))
         )
       } else {
-        sort_by <- input$sort_by %||% input$metric
+        by <- sort_by() %||% input$metric
         sprintf(
           "%s \u00b7 %d drugs by %s, %s",
           column_label(input$metric),
           n_shown(),
-          if (sort_by == "drug_name") {
+          if (by == "drug_name") {
             "name"
           } else {
             paste(
               c(
                 "median",
-                column_label(sort_by),
+                column_label(by),
                 if (sort_samples() == "highlighted") "of selected samples"
               ),
               collapse = " "

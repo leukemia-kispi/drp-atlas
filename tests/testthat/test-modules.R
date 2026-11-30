@@ -22,7 +22,7 @@ test_that("volcano module combines several features per group", {
   ))
   shiny::testServer(
     mod_volcano_server,
-    args = list(cohort = shiny::reactive(f), meta = meta),
+    args = list(cohort = shiny::reactive(f), meta = meta, debounce_ms = 0),
     {
       session$setInputs(
         g1_diagnosis = "T-ALL",
@@ -160,8 +160,13 @@ test_that("figure size falls back to automatic values", {
       fig <- figure_size(input, shiny::reactive(list(width = 9, height = 5)))
     },
     {
+      # the first flush happens when a browser session starts
+      session$flushReact()
       expect_equal(fig(), list(width = 9, height = 5, font = 12, family = ""))
       session$setInputs(fig_width = 12, fig_height = NA, font_family = "Arial")
+      # typed sizes apply after the debounce
+      expect_equal(fig()$width, 9)
+      session$elapse(600)
       expect_equal(
         fig(),
         list(width = 12, height = 5, font = 12, family = "Arial")
@@ -226,4 +231,65 @@ test_that("the palette follows the Color by column", {
   expect_true("biological_processes" %in% unlist(choices))
   expect_true("pctl_norm_logAUC" %in% unlist(choices))
   expect_false("biological_processes" %in% unlist(color_choices(drug = FALSE)))
+})
+
+test_that("the palette follows Color by before the plot renders", {
+  f <- fake_features()
+  meta <- shiny::reactive(tibble::tibble(pin_version = "x", version = "0.0.0"))
+  shiny::testServer(
+    mod_rank_server,
+    args = list(
+      features = shiny::reactive(f),
+      cohort = shiny::reactive(f),
+      meta = meta
+    ),
+    {
+      session$flushReact()
+      session$setInputs(
+        mode = "drug",
+        metric = "norm_logAUC",
+        color = "norm_logAUC",
+        color_sample = "",
+        palette = "orange_violet"
+      )
+      expect_equal(palette(), "orange_violet")
+      session$setInputs(color = "diagnosis")
+      # applied at once, without waiting for the browser to echo it
+      expect_equal(palette(), "tol")
+      session$setInputs(palette = "miller")
+      expect_equal(palette(), "miller")
+      # the threshold follows the metric the same way
+      session$setInputs(metric = "logEC50")
+      expect_equal(
+        qy(),
+        round(stats::median(f$logEC50, na.rm = TRUE), 1)
+      )
+    }
+  )
+})
+
+test_that("the cohort only changes when its samples do", {
+  f <- fake_features()
+  changes <- 0
+  shiny::testServer(
+    mod_filters_server,
+    args = list(features = shiny::reactive(f), debounce_ms = 0),
+    {
+      session$flushReact()
+      shiny::observe({
+        cohort()
+        changes <<- changes + 1
+      })
+      session$flushReact()
+      changes <- 0
+      # the checkboxes bind with all levels selected: same samples
+      s <- sample_table(f)
+      all <- purrr::map(META_COLUMNS, \(col) levels(droplevels(s[[col]])))
+      do.call(session$setInputs, stats::setNames(all, META_COLUMNS))
+      expect_equal(changes, 0)
+      session$setInputs(diagnosis = "T-ALL")
+      expect_equal(changes, 1)
+      expect_true(all(cohort()$diagnosis == "T-ALL"))
+    }
+  )
 })

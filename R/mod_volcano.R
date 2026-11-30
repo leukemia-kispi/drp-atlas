@@ -9,6 +9,8 @@
 #' @param id Module id
 #' @param cohort Reactive returning the filtered feature table
 #' @param meta Reactive returning the dataset version row
+#' @param debounce_ms Delay before a changed group definition is applied (0
+#'   disables)
 #' @noRd
 mod_volcano_ui <- function(id) {
   ns <- shiny::NS(id)
@@ -166,7 +168,7 @@ group_label <- function(criteria) {
 }
 
 
-mod_volcano_server <- function(id, cohort, meta) {
+mod_volcano_server <- function(id, cohort, meta, debounce_ms = 400) {
   shiny::moduleServer(id, function(input, output, session) {
     samples <- shiny::reactive(sample_table(cohort()))
 
@@ -200,9 +202,19 @@ mod_volcano_server <- function(id, cohort, meta) {
       )
     }
 
+    # a group is often built from several values: compare once the
+    # selection pauses, not after every value
+    definitions <- shiny::reactive(list(
+      g1 = criteria("g1"),
+      g2 = criteria("g2")
+    ))
+    if (debounce_ms > 0) {
+      definitions <- shiny::debounce(definitions, debounce_ms)
+    }
+
     groups <- shiny::reactive({
-      c1 <- criteria("g1")
-      c2 <- criteria("g2")
+      c1 <- definitions()$g1
+      c2 <- definitions()$g2
       shiny::validate(
         shiny::need(
           any(lengths(c1) > 0),

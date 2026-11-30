@@ -98,7 +98,30 @@ mod_filters_server <- function(id, features, debounce_ms = 250) {
       filters <- shiny::debounce(filters, debounce_ms)
     }
 
-    cohort <- shiny::reactive(filter_features(features(), filters()))
+    # Every view re-renders when the cohort changes, so it only changes when
+    # the dataset or the set of samples does, not when the filters fire with
+    # the same result (e.g. when the checkboxes bind, or on "Reset all").
+    current <- shiny::reactiveVal(NULL)
+    last_features <- NULL
+    shiny::observe(
+      {
+        f <- features()
+        new <- filter_features(f, filters())
+        old <- shiny::isolate(current())
+        if (
+          is.null(old) ||
+            !identical(f, last_features) ||
+            !identical(new$sid, old$sid)
+        ) {
+          last_features <<- f
+          current(new)
+        }
+      },
+      priority = 100
+    )
+    cohort <- shiny::reactive(
+      current() %||% filter_features(features(), filters())
+    )
 
     active <- shiny::reactive({
       s <- samples()

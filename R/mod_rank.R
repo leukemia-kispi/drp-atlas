@@ -182,24 +182,31 @@ mod_rank_server <- function(id, features, cohort, meta) {
       shiny::bindEvent(cohort())
 
     # adapt the metric threshold to the range of the selected metric
-    shiny::observe({
-      values <- features()[[input$metric]]
-      rng <- range(values, na.rm = TRUE)
-      default <- if (input$metric == "norm_logAUC") {
-        0.5
-      } else {
-        round(stats::median(values, na.rm = TRUE), 1)
-      }
-      shiny::updateNumericInput(
-        session,
-        "qy",
-        label = sprintf("%s threshold", column_label(input$metric)),
-        min = floor(rng[1]),
-        max = ceiling(rng[2]),
-        value = default
-      )
-    }) |>
-      shiny::bindEvent(features(), input$metric)
+    qy <- follow_input(
+      input,
+      "qy",
+      trigger = shiny::reactive(list(features(), input$metric)),
+      value = \() {
+        shiny::req(input$metric)
+        if (input$metric == "norm_logAUC") {
+          0.5
+        } else {
+          round(stats::median(features()[[input$metric]], na.rm = TRUE), 1)
+        }
+      },
+      update = \(v) {
+        rng <- range(features()[[input$metric]], na.rm = TRUE)
+        shiny::updateNumericInput(
+          session,
+          "qy",
+          label = sprintf("%s threshold", column_label(input$metric)),
+          min = floor(rng[1]),
+          max = ceiling(rng[2]),
+          value = v
+        )
+      },
+      ignoreInit = FALSE
+    )
 
     # rank of the metric against the selected reference
     ranked <- shiny::reactive({
@@ -218,23 +225,24 @@ mod_rank_server <- function(id, features, cohort, meta) {
     sample_mode <- shiny::reactive(input$mode == "sample")
 
     # the palette follows "Color by": named palette, else continuous/discrete
-    shiny::observe({
-      color <- if (sample_mode()) input$color_sample else input$color
-      palette <- default_palette(color)
-      if (!is.null(palette)) {
-        shiny::updateSelectInput(session, "palette", selected = palette)
-      }
-    }) |>
-      shiny::bindEvent(input$color, input$color_sample, ignoreInit = TRUE)
+    palette <- follow_input(
+      input,
+      "palette",
+      trigger = shiny::reactive(list(input$color, input$color_sample)),
+      value = \() {
+        default_palette(if (sample_mode()) input$color_sample else input$color)
+      },
+      update = \(v) shiny::updateSelectInput(session, "palette", selected = v)
+    )
 
     plot <- shiny::reactive({
-      shiny::req(input$qy)
+      shiny::req(qy())
       shiny::validate(shiny::need(
         nrow(cohort()) > 0,
         "No samples match the cohort filters."
       ))
       metric <- rlang::sym(input$metric)
-      quartile <- list(x = input$qx, y = input$qy)
+      quartile <- list(x = input$qx, y = qy())
       ylimits <- if (input$metric == "norm_logAUC") c(0, 1)
       if (sample_mode()) {
         shiny::req(input$sample)
@@ -249,9 +257,9 @@ mod_rank_server <- function(id, features, cohort, meta) {
           color_fill = !!(if (nzchar(input$color_sample %||% "")) {
             rlang::sym(input$color_sample)
           }),
-          palette = if (nzchar(input$color_sample %||% "")) input$palette,
+          palette = if (nzchar(input$color_sample %||% "")) palette(),
           label = drug_name,
-          selected_labels = rank < !!input$qx & !!metric < !!input$qy,
+          selected_labels = rank < !!input$qx & !!metric < !!qy(),
           data_id = drug_name,
           tooltip = drug_name,
           quartile = quartile,
@@ -270,7 +278,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
           x = rank,
           y = !!metric,
           color_fill = !!rlang::sym(input$color),
-          palette = input$palette,
+          palette = palette(),
           label = sample_label,
           selected_labels = sid %in% !!highlight,
           data_id = sid,
@@ -337,7 +345,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
 
     # values of the plot with the dataset's column names (CSV export)
     export <- shiny::reactive({
-      shiny::req(input$qx, input$qy)
+      shiny::req(input$qx, qy())
       metric <- input$metric
       d <- if (sample_mode()) {
         dplyr::filter(ranked(), .data$sid == as.integer(input$sample))
@@ -352,7 +360,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
         dplyr::mutate(
           "{metric}" := d[[metric]],
           "{rank_name}" := d$rank,
-          sensitive = d$rank < input$qx & d[[metric]] < input$qy
+          sensitive = d$rank < input$qx & d[[metric]] < qy()
         ) |>
         dplyr::arrange(.data[[rank_name]])
     })
