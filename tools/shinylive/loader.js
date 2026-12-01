@@ -28,7 +28,8 @@
   var lastProgress = Date.now();
   var lastError = null;
   // failures R cannot recover from: report at once instead of waiting
-  var FATAL = /Maximum call stack|RangeError|out of memory|RuntimeError|Aborted\(/i;
+  var FATAL =
+    /Maximum call stack|RangeError|out of memory|RuntimeError|Aborted\(/i;
   var fatal = false;
   var IOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -113,16 +114,110 @@
     }
   }
 
+  function close() {
+    var overlay = el("drp-loader");
+    if (!overlay) return;
+    stopTour();
+    overlay.classList.add("is-done");
+    setTimeout(function () {
+      overlay.remove();
+    }, 400);
+  }
+
   function finish() {
     if (done) return;
     shown = 100;
     render();
     done = true;
-    var overlay = el("drp-loader");
-    overlay.classList.add("is-done");
-    setTimeout(function () {
-      overlay.remove();
-    }, 400);
+    // someone reading the walk-through opens the app when they are ready
+    if (tourUsed) {
+      el("drp-loader-phase").textContent = "Ready";
+      var open = el("drp-loader-open");
+      open.hidden = false;
+      open.focus();
+    } else {
+      close();
+    }
+  }
+
+  // walk-through: one slide at a time, advancing on its own until the
+  // reader steps through it
+  var TOUR_MS = 7000;
+  var slides = [];
+  var current = 0;
+  var tourUsed = false;
+  var tourTimer = null;
+  var dots = null;
+
+  function show(i) {
+    current = (i + slides.length) % slides.length;
+    slides.forEach(function (slide, j) {
+      slide.hidden = j !== current;
+      slide.classList.toggle("is-active", j === current);
+      dots.children[j].setAttribute("aria-current", j === current);
+    });
+    restartTour();
+  }
+  function restartTour() {
+    stopTour();
+    if (!tourUsed && !done) {
+      tourTimer = setTimeout(function () {
+        show(current + 1);
+      }, TOUR_MS);
+    }
+  }
+  function stopTour() {
+    clearTimeout(tourTimer);
+  }
+  function step(delta) {
+    tourUsed = true;
+    show(current + delta);
+  }
+
+  // this script runs in the page head: set up once the slides exist
+  function initTour() {
+    slides = Array.prototype.slice.call(
+      document.querySelectorAll(".drp-tour-slide"),
+    );
+    dots = el("drp-tour-dots");
+    if (!slides.length || !dots) return;
+    slides.forEach(function (slide, i) {
+      var dot = document.createElement("button");
+      dot.type = "button";
+      dot.setAttribute(
+        "aria-label",
+        "Show " + slide.querySelector("h2").textContent,
+      );
+      dot.addEventListener("click", function () {
+        tourUsed = true;
+        show(i);
+      });
+      dots.appendChild(dot);
+    });
+
+    el("drp-tour-prev").addEventListener("click", function () {
+      step(-1);
+    });
+    el("drp-tour-next").addEventListener("click", function () {
+      step(1);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (!el("drp-loader")) return;
+      if (e.key === "ArrowRight") step(1);
+      if (e.key === "ArrowLeft") step(-1);
+    });
+    // pause while the pointer or focus is on the walk-through
+    var tour = el("drp-tour");
+    tour.addEventListener("mouseenter", stopTour);
+    tour.addEventListener("mouseleave", restartTour);
+    tour.addEventListener("focusin", stopTour);
+    tour.addEventListener("focusout", restartTour);
+    show(0);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initTour);
+  } else {
+    initTour();
   }
 
   // 1. the R startup banner
@@ -227,6 +322,9 @@
   document.addEventListener("click", function (e) {
     if (e.target && e.target.id === "drp-loader-reload") {
       location.reload();
+    }
+    if (e.target && e.target.id === "drp-loader-open") {
+      close();
     }
   });
 })();
