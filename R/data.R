@@ -132,7 +132,7 @@ board_features <- function(path = NULL) {
   path <- path %||%
     getOption("drpdash.board") %||%
     (if (nzchar(Sys.getenv("DRPDASH_BOARD"))) Sys.getenv("DRPDASH_BOARD")) %||%
-    system.file("board", package = "drpdash")
+    system.file("board", package = PACKAGE)
   if (!nzchar(path) || !dir.exists(path)) {
     cli::cli_abort("Board folder {.path {path}} does not exist.")
   }

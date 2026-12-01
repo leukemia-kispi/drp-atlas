@@ -63,3 +63,11 @@ format_p <- function(p) {
 esc <- function(x) {
   htmltools::htmlEscape(as.character(x))
 }
+
+#' Name of this package
+#'
+#' A constant rather than a literal in `system.file(package = )`, which
+#' shinylive's dependency scan would take for a package to install in
+#' WebAssembly builds, where the R files are sourced instead.
+#' @noRd
+PACKAGE <- "drpdash"

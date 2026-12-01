@@ -1,0 +1,32 @@
+<div id="drp-loader" role="status" aria-live="polite">
+  <div class="drp-loader-card">
+    <div class="drp-loader-title">DRP Explorer</div>
+    <p class="drp-loader-subtitle">
+      Explore ex vivo drug response profiles (DRP)
+    </p>
+    <div
+      id="drp-loader-bar"
+      class="drp-loader-bar"
+      role="progressbar"
+      aria-label="Loading"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+    >
+      <div id="drp-loader-fill" class="drp-loader-fill"></div>
+    </div>
+    <div class="drp-loader-status">
+      <span id="drp-loader-phase">Loading</span>
+      <span class="drp-loader-numbers">
+        <span id="drp-loader-percent">0%</span>
+        <span class="drp-loader-sep">&middot;</span>
+        <span id="drp-loader-time">0 s</span>
+      </span>
+    </div>
+    <div id="drp-loader-stalled" class="drp-loader-stalled" hidden>
+      <p>This is taking longer than expected.</p>
+      <p id="drp-loader-error" class="drp-loader-error"></p>
+      <button type="button" id="drp-loader-reload">Reload</button>
+    </div>
+  </div>
+</div>

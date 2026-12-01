@@ -1,4 +1,4 @@
-#' Run the DRP explorer
+#' Run the DRP Explorer
 #'
 #' @description
 #' Launch the Shiny app. The dataset versions are read from the pins board
@@ -184,5 +184,5 @@ stylesheet_href <- function() {
 #' shinylive build that sources the R files.
 #' @noRd
 app_www <- function() {
-  getOption("drpdash.www") %||% system.file("app/www", package = "drpdash")
+  getOption("drpdash.www") %||% system.file("app/www", package = PACKAGE)
 }

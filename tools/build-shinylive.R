@@ -94,28 +94,72 @@ missing_wasm_deps <- function(site) {
       which = c("Depends", "Imports")
     )
     new <- setdiff(unlist(deps), c(have, add, skip))
-    if (length(new) == 0) break
+    if (length(new) == 0) {
+      break
+    }
     add <- c(add, new)
   }
   add
 }
 
+# loading screen with a progress bar, see tools/shinylive/loader.js
+loader_dir <- file.path("tools", "shinylive")
+template_params <- list(
+  title = "DRP Explorer",
+  include_in_head = paste(
+    '<link rel="stylesheet" href="loader.css" />',
+    '<script src="loader.js"></script>',
+    sep = "\n"
+  ),
+  include_before_body = paste(
+    readLines(file.path(loader_dir, "loader.html")),
+    collapse = "\n"
+  )
+)
+export <- function() {
+  shinylive::export(app, out, template_params = template_params)
+}
+
 unlink(out, recursive = TRUE)
 write_app(pkgs)
-shinylive::export(app, out)
+export()
 
 extra <- missing_wasm_deps(out)
 if (length(extra) > 0) {
   cli::cli_alert_info("Adding WebAssembly dependencies: {.pkg {extra}}")
   absent <- setdiff(extra, rownames(utils::installed.packages()))
-  if (length(absent) > 0) utils::install.packages(absent)
+  if (length(absent) > 0) {
+    utils::install.packages(absent)
+  }
   write_app(c(pkgs, extra))
-  shinylive::export(app, out)
+  export()
   still <- missing_wasm_deps(out)
   if (length(still) > 0) {
     cli::cli_abort("Still missing WebAssembly dependencies: {.pkg {still}}")
   }
 }
 
+# loader files, the package sizes it measures progress by, and the
+# service worker addition that reports package downloads
+file.copy(file.path(loader_dir, c("loader.css", "loader.js")), out)
+tgz <- list.files(
+  file.path(out, "shinylive", "webr", "packages"),
+  pattern = "[.]tgz$",
+  recursive = TRUE,
+  full.names = TRUE
+)
+sizes <- stats::setNames(as.list(file.size(tgz)), basename(dirname(tgz)))
+jsonlite::write_json(
+  sizes,
+  file.path(out, "loader-packages.json"),
+  auto_unbox = TRUE
+)
+sw <- file.path(out, "shinylive-sw.js")
+cat(
+  readLines(file.path(loader_dir, "sw-progress.js")),
+  file = sw,
+  sep = "\n",
+  append = TRUE
+)
 invisible(file.create(file.path(out, ".nojekyll")))
 cli::cli_alert_success("Exported to {.path {out}}")
