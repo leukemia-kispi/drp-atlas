@@ -27,10 +27,14 @@
   var shown = 0; // percent on the bar, never decreases
   var lastProgress = Date.now();
   var lastError = null;
-  // failures R cannot recover from: report at once instead of waiting
+  // Errors that usually stop R. Browsers can log them and still recover
+  // (Safari does with stack overflows), so they are reported only once
+  // loading has not moved for FATAL_MS since, and withdrawn on progress.
   var FATAL =
     /Maximum call stack|RangeError|out of memory|RuntimeError|Aborted\(/i;
+  var FATAL_MS = 30000;
   var fatal = false;
+  var fatalAt = 0;
   var IOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -60,7 +64,13 @@
     if (order.indexOf(next) < order.indexOf(phase)) return;
     phase = next;
     phaseStarted = Date.now();
+    progressed();
+  }
+
+  // loading moved on: an earlier error was not fatal after all
+  function progressed() {
     lastProgress = Date.now();
+    fatal = false;
   }
 
   function fraction() {
@@ -100,15 +110,16 @@
     var secs = Math.round((Date.now() - started) / 1000);
     el("drp-loader-time").textContent = secs + " s";
 
-    var stalled = fatal || Date.now() - lastProgress > STALL_MS;
+    var now = Date.now();
+    var failed = fatal && now - Math.max(fatalAt, lastProgress) > FATAL_MS;
+    var stalled = failed || now - lastProgress > STALL_MS;
     el("drp-loader-stalled").hidden = !stalled;
-    if (fatal) {
-      el("drp-loader-stalled-text").textContent =
-        IOS && /call stack|RangeError/i.test(lastError || "")
-          ? "R ran out of memory for nested calls, which iPhones and iPads " +
-            "allow only little of. Please open the app on a computer."
-          : "The app could not start.";
-    }
+    el("drp-loader-stalled-text").textContent = !failed
+      ? "This is taking longer than expected."
+      : IOS && /call stack|RangeError/i.test(lastError || "")
+        ? "R ran out of memory for nested calls, which iPhones and iPads " +
+          "allow only little of. Please open the app on a computer."
+        : "The app could not start.";
     if (stalled && lastError) {
       el("drp-loader-error").textContent = lastError;
     }
@@ -240,7 +251,10 @@
   };
   function setError(text) {
     lastError = text;
-    if (FATAL.test(text)) fatal = true;
+    if (FATAL.test(text)) {
+      fatal = true;
+      fatalAt = Date.now();
+    }
   }
   window.addEventListener("error", function (e) {
     setError(e.message);
@@ -254,7 +268,7 @@
     if (seen[name]) return;
     seen[name] = true;
     setPhase("packages");
-    lastProgress = Date.now();
+    progressed();
     if (sizes && sizes[name]) loadedBytes += sizes[name];
   }
   if ("serviceWorker" in navigator) {
