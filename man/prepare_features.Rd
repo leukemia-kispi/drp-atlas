@@ -16,6 +16,6 @@ A \link[tibble]{tibble} with one row per sample and drug
 Collapse repeated sample x drug measurements to their median, replace
 missing metadata with
 \code{"Unspecified"}, encode metadata as factors and add sample labels
-(\code{\link[=compute_patient_sample_descriptor]{compute_patient_sample_descriptor()}}).
+(\code{\link[=compute_sample_label]{compute_sample_label()}}).
 }
 \concept{transforming}

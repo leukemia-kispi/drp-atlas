@@ -26,7 +26,10 @@ test_that("prepare_features encodes metadata", {
   expect_equal(levels(f$disease_stage), c("Initial diagnosis", "1st relapse"))
   expect_equal(utils::tail(levels(f$subtype), 1), "Unspecified")
   expect_false(anyNA(f$subtype))
-  expect_equal(f$sample_label[1], "B-0001.0101-D")
+  # patient 1 has two samples, patient 3 one
+  expect_equal(f$sample_label[f$sid == 101][1], "B-0001.1")
+  expect_equal(f$sample_label[f$sid == 109][1], "B-0001.2")
+  expect_equal(f$sample_label[f$sid == 103][1], "B-0003")
 })
 
 test_that("filter_features keeps selected levels and ignores absent columns", {
@@ -42,15 +45,14 @@ test_that("calculate_rank ranks non-responders among themselves", {
   expect_equal(r$rank_norm_logAUC, c(1 / 3, 2 / 3, 1, 1, 1))
 })
 
-test_that("compute_patient_sample_descriptor follows the patient-sample format", {
+test_that("compute_sample_label numbers the samples of a patient", {
   expect_equal(
-    compute_patient_sample_descriptor(
-      c(25, 31, 7, 1),
-      c(21, 40, 9, 2),
-      c("BCP-ALL", "T-ALL", "AML", "T-LBL"),
-      c("Initial diagnosis", "2nd relapse", "Higher relapse", "1st relapse")
+    compute_sample_label(
+      c(25, 4, 4, 4, 7, 1),
+      c(21, 9, 7, 9, 3, 2),
+      c("BCP-ALL", "T-ALL", "T-ALL", "T-ALL", "AML", "T-LBL")
     ),
-    c("B-0025.0021-D", "T-0031.0040-R2", "M-0007.0009-R2+", "O-0001.0002-R1")
+    c("B-0025", "T-0004.2", "T-0004.1", "T-0004.2", "M-0007", "O-0001")
   )
 })
 
@@ -60,7 +62,13 @@ test_that("export_features keeps the CSV column names and order", {
   csv <- names(feature_spec()$cols)
   expect_equal(
     names(out),
-    c("pid", "sid", "fqid", setdiff(csv, c("pid", "sid")), "highlighted")
+    c(
+      "pid",
+      "sid",
+      "sample_label",
+      setdiff(csv, c("pid", "sid")),
+      "highlighted"
+    )
   )
   expect_false(any(out$diagnosis == NA_LEVEL, na.rm = TRUE))
   expect_type(out$drug_name, "character")

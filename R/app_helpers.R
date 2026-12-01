@@ -265,9 +265,9 @@ sample_choices <- function(features) {
 #' Feature rows for the CSV export
 #'
 #' @description
-#' Keeps the column names and order of the feature CSV, adds the
-#' patient-sample descriptor `fqid` and turns the "Unspecified" level back
-#' into `NA`.
+#' Keeps the column names and order of the feature CSV, adds the short
+#' sample label `sample_label` (see [compute_sample_label()]) after `pid` and
+#' `sid` and turns the "Unspecified" level back into `NA`.
 #' @param data Prepared feature table
 #' @param highlight Optional sample ids; adds a logical `highlighted` column
 #' @noRd
@@ -275,7 +275,6 @@ export_features <- function(data, highlight = NULL) {
   csv_columns <- names(feature_spec()$cols)
   out <- data |>
     dplyr::mutate(
-      fqid = .data$sample_label,
       dplyr::across(
         dplyr::all_of(c(META_COLUMNS, DRUG_COLUMNS)),
         \(x) dplyr::na_if(as.character(x), NA_LEVEL)
@@ -286,7 +285,7 @@ export_features <- function(data, highlight = NULL) {
     dplyr::select(
       "pid",
       "sid",
-      "fqid",
+      "sample_label",
       dplyr::any_of(setdiff(csv_columns, c("pid", "sid")))
     )
   if (length(highlight) > 0) {

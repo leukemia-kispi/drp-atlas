@@ -372,7 +372,7 @@ mod_rank_server <- function(id, features, cohort, meta) {
       first <- if (sample_mode()) {
         list(Drug = e$drug_name)
       } else {
-        list(Sample = e$fqid)
+        list(Sample = e$sample_label)
       }
       tibble::tibble(
         !!!first,
