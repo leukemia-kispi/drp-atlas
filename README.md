@@ -1,8 +1,19 @@
-# DRP Explorer
+# DRP Atlas
 
-Shiny app to explore ex vivo drug response profiles (DRP).
+Shiny app to explore ex vivo drug response profiles (DRP). Visit [DRP-Atlas](https://leukemia-kispi.github.io/drp-atlas/)
 
-## Run
+## Views
+
+The webapp exposes different views to explore the data:
+
+| View | Function | What it shows |
+|---|---|---|
+| Distribution | `plot_distribution()` | Distribution of drug activity across the cohort |
+| Volcano | `plot_volcano()` | Per-drug differential response between two groups (`differential_response()`). |
+| Rank scatter | `plot_scatter()` | Percentile ranks for one sample across drugs or one drug across samples. |
+
+
+## Local development
 
 ```r
 renv::restore()          # install the locked package versions
@@ -13,32 +24,16 @@ run_app()
 or with Docker:
 
 ```sh
-docker build -t drp-explorer .
-docker run -p 3838:3838 drp-explorer   # http://localhost:3838
+docker build -t drp-atlas .
+docker run -p 3838:3838 drp-atlas   # http://localhost:3838
 ```
 
-or in the browser (WebAssembly, no R server) with
-[shinylive](https://posit-dev.github.io/r-shinylive/):
+or in the browser using [shinylive](https://posit-dev.github.io/r-shinylive/):
 
 ```sh
 Rscript tools/build-shinylive.R _site   # verifies checksums, exports _site/
 Rscript -e 'httpuv::runStaticServer("_site")'
 ```
-
-The [shinylive workflow](.github/workflows/shinylive.yaml) publishes this
-build to GitHub Pages on every push to `master`. Set *Settings → Pages →
-Source* to *GitHub Actions* once. The whole board, every dataset version,
-is part of the published site.
-
-## Views
-
-All views use the selected cohort and dataset version.
-
-| View | Function | What it shows |
-|---|---|---|
-| Distribution | `plot_distribution()` | Distribution of drug activity across the cohort |
-| Volcano | `plot_volcano()` | Per-drug differential response between two groups (`differential_response()`). |
-| Rank scatter | `plot_scatter()` | Percentile ranks for one sample across drugs or one drug across samples. |
 
 ## Data versioning
 
@@ -59,4 +54,4 @@ import_features(
 list_feature_versions(board)
 ```
 
-Major versions for breaking changes to the schema, minor versions for non-breaking changes and addition of samples or drugs, and patch versions for corrections.
+> The package uses semantic versioning: Major versions and minor versions for API changes, and patch versions for corrections or datasets updates.

@@ -1,6 +1,6 @@
-Package: drpdash
+Package: drpatlas
 Type: Package
-Title: Interactive Explorer for Ex Vivo Drug Response Profiles
+Title: Interactive Atlas of Ex Vivo Drug Response Profiles
 Version: 0.1.0
 Authors@R:
     person("Fabio", "Steffen",

@@ -1,4 +1,4 @@
-#' Run the DRP Explorer
+#' Run the DRP Atlas
 #'
 #' @description
 #' Launch the Shiny app. The dataset versions are read from the pins board
@@ -15,7 +15,7 @@
 run_app <- function(board_path = NULL, ...) {
   board <- board_features(board_path)
   versions <- list_feature_versions(board)
-  shiny::addResourcePath("drpdash", app_www())
+  shiny::addResourcePath("drpatlas", app_www())
   shiny::shinyApp(
     ui = app_ui(versions),
     server = app_server(board, versions),
@@ -81,15 +81,15 @@ app_ui <- function(versions) {
       title = shiny::span(
         class = "brand",
         bsicons::bs_icon("capsule", class = "text-primary"),
-        "DRP Explorer"
+        "DRP Atlas"
       ),
-      window_title = "DRP Explorer",
+      window_title = "DRP Atlas",
       theme = app_theme(),
       fillable = TRUE,
       header = shiny::tagList(
         shiny::tags$head(
           shiny::tags$link(rel = "stylesheet", href = stylesheet_href()),
-          if (in_webr()) shiny::tags$script(src = "drpdash/webr-downloads.js")
+          if (in_webr()) shiny::tags$script(src = "drpatlas/webr-downloads.js")
         ),
         mod_filters_chips_ui("filters")
       ),
@@ -174,15 +174,15 @@ app_server <- function(board, versions = list_feature_versions(board)) {
 stylesheet_href <- function() {
   path <- file.path(app_www(), "styles.css")
   stamp <- if (file.exists(path)) as.integer(file.mtime(path)) else 0L
-  sprintf("drpdash/styles.css?v=%s", stamp)
+  sprintf("drpatlas/styles.css?v=%s", stamp)
 }
 
 
 #' Folder of the static web assets
 #'
-#' Set `options(drpdash.www = )` when the package is not installed, e.g. in a
+#' Set `options(drpatlas.www = )` when the package is not installed, e.g. in a
 #' shinylive build that sources the R files.
 #' @noRd
 app_www <- function() {
-  getOption("drpdash.www") %||% system.file("app/www", package = PACKAGE)
+  getOption("drpatlas.www") %||% system.file("app/www", package = PACKAGE)
 }

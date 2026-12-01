@@ -2,7 +2,7 @@
 % Please edit documentation in R/app.R
 \name{run_app}
 \alias{run_app}
-\title{Run the DRP explorer}
+\title{Run the DRP Atlas}
 \usage{
 run_app(board_path = NULL, ...)
 }

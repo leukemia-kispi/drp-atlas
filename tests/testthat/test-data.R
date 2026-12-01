@@ -81,6 +81,6 @@ test_that("the checksum check can be turned off", {
   meta <- readLines(meta_path)
   writeLines(sub("sha256: .*", "sha256: wrong", meta), meta_path)
   expect_error(load_features(board = board), "Checksum")
-  withr::local_options(drpdash.verify_checksum = FALSE)
+  withr::local_options(drpatlas.verify_checksum = FALSE)
   expect_s3_class(load_features(board = board), "tbl_df")
 })

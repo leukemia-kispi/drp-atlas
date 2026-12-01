@@ -15,7 +15,7 @@ A pins board
 \description{
 Open the \link[pins]{board_folder} that stores every released version of
 the feature table. The location is resolved from (in this order) the \code{path}
-argument, the \code{drpdash.board} option, the \code{DRPDASH_BOARD} environment
+argument, the \code{drpatlas.board} option, the \code{DRPATLAS_BOARD} environment
 variable and finally the board shipped with the package (\code{inst/board}).
 }
 \concept{data}

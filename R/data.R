@@ -120,7 +120,7 @@ validate_features <- function(tbl) {
 #' @description
 #' Open the \link[pins]{board_folder} that stores every released version of
 #' the feature table. The location is resolved from (in this order) the `path`
-#' argument, the `drpdash.board` option, the `DRPDASH_BOARD` environment
+#' argument, the `drpatlas.board` option, the `DRPATLAS_BOARD` environment
 #' variable and finally the board shipped with the package (`inst/board`).
 #' @concept data
 #'
@@ -130,8 +130,8 @@ validate_features <- function(tbl) {
 #' @export
 board_features <- function(path = NULL) {
   path <- path %||%
-    getOption("drpdash.board") %||%
-    (if (nzchar(Sys.getenv("DRPDASH_BOARD"))) Sys.getenv("DRPDASH_BOARD")) %||%
+    getOption("drpatlas.board") %||%
+    (if (nzchar(Sys.getenv("DRPATLAS_BOARD"))) Sys.getenv("DRPATLAS_BOARD")) %||%
     system.file("board", package = PACKAGE)
   if (!nzchar(path) || !dir.exists(path)) {
     cli::cli_abort("Board folder {.path {path}} does not exist.")
@@ -273,7 +273,7 @@ list_feature_versions <- function(board = board_features(), name = "features") {
 #' and prepare it for analysis with [prepare_features()].
 #'
 #' The checksum check can be turned off with
-#' `options(drpdash.verify_checksum = FALSE)`. This is meant for builds in which
+#' `options(drpatlas.verify_checksum = FALSE)`. This is meant for builds in which
 #' the board was verified beforehand, e.g. in WebAssembly (shinylive), where
 #' `digest` returns wrong SHA-256 sums for files of this size.
 #' @concept data
@@ -291,7 +291,7 @@ load_features <- function(
 ) {
   path <- pins::pin_download(board, name, version = pin_version)
   sha256 <- pins::pin_meta(board, name, version = pin_version)$user$sha256
-  verify <- isTRUE(getOption("drpdash.verify_checksum", TRUE))
+  verify <- isTRUE(getOption("drpatlas.verify_checksum", TRUE))
   if (
     verify &&
       !is.null(sha256) &&

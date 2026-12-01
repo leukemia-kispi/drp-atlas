@@ -70,4 +70,4 @@ esc <- function(x) {
 #' shinylive's dependency scan would take for a package to install in
 #' WebAssembly builds, where the R files are sourced instead.
 #' @noRd
-PACKAGE <- "drpdash"
+PACKAGE <- "drpatlas"

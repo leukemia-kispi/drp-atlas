@@ -148,7 +148,7 @@ test_that("the full UI renders", {
   html <- htmltools::renderTags(app_ui(list_feature_versions(board_features()))(
     NULL
   ))$html
-  expect_match(html, "DRP Explorer")
+  expect_match(html, "DRP Atlas")
   expect_match(html, "distribution-plot")
   expect_match(html, "volcano-plot")
   expect_match(html, "rank-plot")

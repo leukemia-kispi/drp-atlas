@@ -1,4 +1,4 @@
 library(testthat)
-library(drpdash)
+library(drpatlas)
 
-test_check("drpdash")
+test_check("drpatlas")

@@ -1,4 +1,4 @@
-# DRP Explorer: Shiny app served on port 3838
+# DRP Atlas: Shiny app served on port 3838
 FROM rocker/r-ver:4.4.1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,4 +20,4 @@ COPY . /src
 RUN R CMD INSTALL --no-test-load /src && rm -rf /src
 
 EXPOSE 3838
-CMD ["R", "-q", "-e", "shiny::runApp(drpdash::run_app(), host = '0.0.0.0', port = 3838)"]
+CMD ["R", "-q", "-e", "shiny::runApp(drpatlas::run_app(), host = '0.0.0.0', port = 3838)"]

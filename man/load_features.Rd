@@ -24,7 +24,7 @@ Download one version of the feature CSV from the board, verify its checksum,
 and prepare it for analysis with \code{\link[=prepare_features]{prepare_features()}}.
 
 The checksum check can be turned off with
-\code{options(drpdash.verify_checksum = FALSE)}. This is meant for builds in which
+\code{options(drpatlas.verify_checksum = FALSE)}. This is meant for builds in which
 the board was verified beforehand, e.g. in WebAssembly (shinylive), where
 \code{digest} returns wrong SHA-256 sums for files of this size.
 }
