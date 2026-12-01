@@ -65,6 +65,24 @@ write_app <- function(pkgs) {
   )
 }
 
+# Repository of the bundled WebAssembly builds; it follows shinylive's webR
+# version (e.g. contrib/4.4 or contrib/4.5)
+wasm_repo <- function(site) {
+  meta <- readRDS(file.path(
+    site,
+    "shinylive",
+    "webr",
+    "packages",
+    "metadata.rds"
+  ))
+  urls <- unlist(lapply(meta, \(m) vapply(m$assets, \(a) a$url, "")))
+  contrib <- unique(sub("/[^/]+$", "", urls[grepl("/contrib/", urls)]))
+  if (length(contrib) != 1) {
+    cli::cli_abort("Cannot tell the WebAssembly repository of the bundle.")
+  }
+  contrib
+}
+
 # shinylive resolves dependencies from the *local* package versions but
 # downloads the (older) WebAssembly builds, whose dependencies can differ,
 # e.g. scales 1.3 still needs munsell. Find dependencies of the bundle that the
@@ -76,7 +94,7 @@ missing_wasm_deps <- function(site) {
     local = FALSE
   )
   db <- utils::available.packages(
-    contriburl = "http://repo.r-wasm.org/bin/emscripten/contrib/4.4",
+    contriburl = wasm_repo(site),
     filters = list()
   )
   ip <- utils::installed.packages()
@@ -100,6 +118,43 @@ missing_wasm_deps <- function(site) {
     add <- c(add, new)
   }
   add
+}
+
+# The reverse case: packages bundled only because a *local* version imports
+# them, e.g. textshaping 1.x needs stringi (13 MB) but its WebAssembly build
+# does not. shinylive installs every bundled package, so remove these.
+prune_unneeded <- function(site, roots) {
+  dir <- file.path(site, "shinylive", "webr", "packages")
+  meta_path <- file.path(dir, "metadata.rds")
+  meta <- readRDS(meta_path)
+  db <- utils::available.packages(
+    contriburl = wasm_repo(site),
+    filters = list()
+  )
+  need <- shinylive:::resolve_dependencies(
+    c("shiny", "bslib", "renv"),
+    local = FALSE
+  )
+  new <- roots
+  repeat {
+    need <- union(need, new)
+    deps <- tools::package_dependencies(
+      intersect(new, rownames(db)),
+      db = db,
+      which = c("Depends", "Imports")
+    )
+    new <- setdiff(unlist(deps), need)
+    if (length(new) == 0) {
+      break
+    }
+  }
+  drop <- setdiff(names(meta), need)
+  if (length(drop) > 0) {
+    cli::cli_alert_info("Removing unneeded packages: {.pkg {drop}}")
+    unlink(file.path(dir, drop), recursive = TRUE)
+    saveRDS(meta[setdiff(names(meta), drop)], meta_path)
+  }
+  invisible(drop)
 }
 
 # loading screen with a progress bar, see tools/shinylive/loader.js
@@ -138,6 +193,8 @@ if (length(extra) > 0) {
     cli::cli_abort("Still missing WebAssembly dependencies: {.pkg {still}}")
   }
 }
+
+prune_unneeded(out, c(pkgs, extra))
 
 # loader files, the package sizes it measures progress by, and the
 # service worker addition that reports package downloads

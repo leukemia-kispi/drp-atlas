@@ -103,7 +103,7 @@ column_label <- function(x) {
     group = "Group"
   )
   out <- unname(labels[x])
-  ifelse(is.na(out), stringr::str_replace_all(x, "_", " "), out)
+  ifelse(is.na(out), gsub("_", " ", x, fixed = TRUE), out)
 }
 
 

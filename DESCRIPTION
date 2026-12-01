@@ -37,7 +37,6 @@ Imports:
     scales,
     shiny (>= 1.8.0),
     stats,
-    stringr,
     tibble,
     tidyselect,
     utils
