@@ -64,6 +64,8 @@
 #' background cohort if `NULL` and `comparisons` is given.
 #' @param test,unit,padj_method Passed to [compare_groups()]
 #' @param hide_ns Boolean indicating whether to omit non-significant brackets
+#' @param panel_height Height of one panel's plotting area in inches, used to
+#'   space the brackets so their labels do not overlap; about 1.6 if `NULL`
 #' @param base_size Base font size
 #' @param base_family Font family, e.g. `"Arial"`; `""` uses the device
 #'   default
@@ -117,6 +119,7 @@ plot_distribution <- function(
   unit = "patient",
   padj_method = "BH",
   hide_ns = FALSE,
+  panel_height = NULL,
   base_size = 12,
   base_family = ""
 ) {
@@ -338,9 +341,11 @@ plot_distribution <- function(
         data,
         x_name,
         metric_name,
-        hide_ns
+        hide_ns,
+        base_size = base_size,
+        panel_height = panel_height
       )
-      if (nrow(brackets) > 0) {
+      if (!is.null(brackets)) {
         g <- g + bracket_layers(brackets, base_size)
       }
     }
@@ -380,15 +385,28 @@ plot_distribution <- function(
 }
 
 
-#' Bracket coordinates for group comparisons
+#' Bracket layout for group comparisons
+#'
+#' Brackets that do not share a group are packed into the same row, wider
+#' ones above narrower ones. Rows are spaced in inches, from the label size
+#' and the height of a panel, so that labels never reach the next bracket.
+#' @param panel_height Height of one panel's plotting area in inches
+#' @return List of `labels` (one row per bracket) and `paths` (four points per
+#'   bracket)
 #' @noRd
-significance_brackets <- function(stats, data, x_name, metric_name, hide_ns) {
+significance_brackets <- function(
+  stats,
+  data,
+  x_name,
+  metric_name,
+  hide_ns,
+  base_size = 12,
+  panel_height = NULL
+) {
   if (is.null(stats) || nrow(stats) == 0) {
-    return(tibble::tibble())
+    return(NULL)
   }
   lv <- levels(data[[x_name]])
-  y_range <- diff(range(data[[metric_name]], na.rm = TRUE))
-  step <- 0.08 * ifelse(y_range > 0, y_range, 1)
   tops <- data |>
     dplyr::group_by(drug_name = as.character(.data$drug_name)) |>
     dplyr::summarise(
@@ -396,28 +414,57 @@ significance_brackets <- function(stats, data, x_name, metric_name, hide_ns) {
       .groups = "drop"
     )
 
-  stats |>
+  b <- stats |>
     dplyr::filter(
       !is.na(.data$adj_p_value),
       !hide_ns | .data$p_signif != "ns"
     ) |>
     dplyr::mutate(
-      xmin = match(.data$group1, lv),
-      xmax = match(.data$group2, lv)
+      a = match(.data$group1, lv),
+      z = match(.data$group2, lv),
+      xmin = pmin(.data$a, .data$z),
+      xmax = pmax(.data$a, .data$z)
     ) |>
     dplyr::filter(!is.na(.data$xmin), !is.na(.data$xmax)) |>
     dplyr::inner_join(tops, by = "drug_name") |>
     dplyr::group_by(.data$drug_name) |>
-    dplyr::arrange(
-      abs(.data$xmax - .data$xmin),
-      .data$xmin,
-      .by_group = TRUE
-    ) |>
-    dplyr::mutate(y_position = .data$top + step * dplyr::row_number()) |>
-    dplyr::ungroup() |>
+    dplyr::arrange(.data$xmax - .data$xmin, .data$xmin, .by_group = TRUE) |>
+    dplyr::mutate(row = pack_rows(.data$xmin, .data$xmax)) |>
+    dplyr::ungroup()
+  if (nrow(b) == 0) {
+    return(NULL)
+  }
+
+  # vertical layout in inches: tick, gap, label, gap per row
+  label_in <- 0.8 * base_size / 3.2 * ggplot2::.pt / 72
+  tick_in <- 0.04
+  gap_in <- 0.025
+  row_in <- tick_in + label_in + 2 * gap_in
+  height <- panel_height %||% 1.6
+  # brackets take at most 60% of the panel; beyond that rows are tightened
+  # (labels may then touch) rather than squeezing the data
+  fit <- min(1, 0.6 * height / 1.1 / (max(b$row) * row_in))
+  tick_in <- fit * tick_in
+  gap_in <- fit * gap_in
+  row_in <- fit * row_in
+  rows_in <- max(b$row) * row_in + gap_in
+  # data units per inch, with ggplot's 5% expansion on either side
+  span <- diff(range(data[[metric_name]], na.rm = TRUE))
+  if (!is.finite(span) || span <= 0) {
+    span <- 1
+  }
+  per_in <- 1.1 * span / (height - 1.1 * rows_in)
+
+  labels <- b |>
     dplyr::mutate(
+      y = .data$top +
+        per_in * (2 * gap_in + tick_in + (.data$row - 1) * row_in),
+      label_y = .data$y + per_in * gap_in / 2,
+      # top of the label: the y-scale must reach it, not just its anchor
+      label_top = .data$label_y + per_in * label_in,
+      tick = per_in * tick_in,
+      id = dplyr::row_number(),
       drug_name = factor(.data$drug_name, levels = levels(data$drug_name)),
-      tick = 0.25 * step,
       tooltip = sprintf(
         "%s vs %s<br/>n = %d vs %d<br/>adj. p = %s",
         esc(.data$group1),
@@ -427,55 +474,72 @@ significance_brackets <- function(stats, data, x_name, metric_name, hide_ns) {
         format_p(.data$adj_p_value)
       )
     )
+  corners <- labels[rep(seq_len(nrow(labels)), each = 4), ]
+  corners$corner <- rep(1:4, times = nrow(labels))
+  paths <- corners |>
+    dplyr::select("id", "drug_name", "xmin", "xmax", "y", "tick", "corner") |>
+    dplyr::mutate(
+      px = dplyr::if_else(.data$corner <= 2, .data$xmin, .data$xmax),
+      py = dplyr::if_else(
+        .data$corner %in% c(1, 4),
+        .data$y - .data$tick,
+        .data$y
+      )
+    )
+  list(labels = labels, paths = paths)
 }
+
+
+#' Rows of brackets: each takes the lowest row free of brackets it overlaps
+#' or touches; call with brackets ordered from narrow to wide
+#' @noRd
+pack_rows <- function(xmin, xmax) {
+  row <- integer(length(xmin))
+  for (i in seq_along(xmin)) {
+    placed <- seq_len(i - 1)
+    k <- 1L
+    repeat {
+      on_row <- placed[row[placed] == k]
+      clear <- xmax[on_row] < xmin[i] | xmin[on_row] > xmax[i]
+      if (all(clear)) {
+        break
+      }
+      k <- k + 1L
+    }
+    row[i] <- k
+  }
+  row
+}
+
 
 #' ggplot layers drawing significance brackets
 #' @noRd
 bracket_layers <- function(brackets, base_size) {
   list(
-    ggplot2::geom_segment(
-      data = brackets,
-      mapping = ggplot2::aes(
-        x = xmin,
-        xend = xmax,
-        y = y_position,
-        yend = y_position
-      ),
+    # one path per bracket, so its corners join cleanly
+    ggplot2::geom_path(
+      data = brackets$paths,
+      mapping = ggplot2::aes(x = .data$px, y = .data$py, group = .data$id),
       inherit.aes = FALSE,
-      linewidth = 0.5
+      linewidth = 0.4,
+      linejoin = "mitre",
+      lineend = "butt"
     ),
-    ggplot2::geom_segment(
-      data = brackets,
-      mapping = ggplot2::aes(
-        x = xmin,
-        xend = xmin,
-        y = y_position,
-        yend = y_position - .data$tick
-      ),
-      inherit.aes = FALSE,
-      linewidth = 0.5
-    ),
-    ggplot2::geom_segment(
-      data = brackets,
-      mapping = ggplot2::aes(
-        x = xmax,
-        xend = xmax,
-        y = y_position,
-        yend = y_position - .data$tick
-      ),
-      inherit.aes = FALSE,
-      linewidth = 0.5
+    ggplot2::geom_blank(
+      data = brackets$labels,
+      mapping = ggplot2::aes(x = .data$xmin, y = .data$label_top),
+      inherit.aes = FALSE
     ),
     ggiraph::geom_text_interactive(
-      data = brackets,
+      data = brackets$labels,
       mapping = ggplot2::aes(
-        x = (xmin + xmax) / 2,
-        y = y_position,
+        x = (.data$xmin + .data$xmax) / 2,
+        y = .data$label_y,
         label = .data$p_signif,
         tooltip = .data$tooltip
       ),
       inherit.aes = FALSE,
-      vjust = -0.2,
+      vjust = 0,
       size = base_size / 3.2
     )
   )

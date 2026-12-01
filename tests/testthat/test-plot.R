@@ -152,3 +152,47 @@ test_that("download names carry the version only", {
     "^volcano_v1\\.2\\.0_\\d{8}\\.pdf$"
   )
 })
+
+test_that("brackets share rows only when they do not touch", {
+  # ordered from narrow to wide, as significance_brackets() calls it
+  rows <- pack_rows(c(1, 3, 2, 1, 1), c(2, 4, 3, 3, 4))
+  # 1-2 and 3-4 share the first row; 2-3 touches both; wider ones go above
+  expect_equal(rows, c(1, 1, 2, 3, 4))
+})
+
+test_that("bracket labels clear the next row", {
+  f <- fake_features()
+  stats <- compare_groups(f, x = fresh, unit = "sample") |>
+    dplyr::mutate(p_signif = "**", adj_p_value = 0.001)
+  b <- significance_brackets(
+    stats,
+    dplyr::mutate(f, drug_name = droplevels(drug_name)),
+    "fresh",
+    "norm_logAUC",
+    hide_ns = FALSE,
+    base_size = 10,
+    panel_height = 2
+  )
+  expect_equal(nrow(b$paths), 4 * nrow(b$labels))
+  # each bracket starts above the data of its drug
+  expect_true(all(b$labels$y - b$labels$tick > b$labels$top))
+  # with several rows, a label ends below the next row's bracket ticks
+  three <- tibble::tibble(
+    drug_name = "DrugA",
+    group1 = c("BCP-ALL", "BCP-ALL", "T-ALL"),
+    group2 = c("T-ALL", "X", "X"),
+    n1 = 5L,
+    n2 = 5L,
+    adj_p_value = 0.001,
+    p_signif = "**"
+  )
+  d <- f |>
+    dplyr::filter(drug_name == "DrugA") |>
+    dplyr::mutate(
+      diagnosis = factor(as.character(diagnosis), c("BCP-ALL", "T-ALL", "X"))
+    )
+  b <- significance_brackets(three, d, "diagnosis", "norm_logAUC", FALSE, 10, 2)
+  l <- b$labels[order(b$labels$row), ]
+  expect_equal(l$row, 1:3)
+  expect_true(all(l$label_top[-3] < l$y[-1] - l$tick[-1]))
+})

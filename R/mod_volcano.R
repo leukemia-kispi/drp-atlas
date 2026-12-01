@@ -370,6 +370,7 @@ mod_volcano_server <- function(id, cohort, meta, debounce_ms = 400) {
         color_fill = group,
         palette = c("#C25539", "#694A82"),
         stats = panel_stats,
+        panel_height = panel_height(4, 1),
         base_family = fig()$family
       ) +
         theme_app() +

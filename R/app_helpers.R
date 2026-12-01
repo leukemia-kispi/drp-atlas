@@ -485,6 +485,21 @@ follow_input <- function(input, id, trigger, value, update, ignoreInit = TRUE) {
 }
 
 
+#' Approximate height of one panel's plotting area in inches
+#'
+#' For spacing the significance brackets of [plot_distribution()]: the
+#' figure height less the axis labels, split over the rows of facets that
+#' `facet_wrap()` uses, less each row's strip.
+#' @param height Figure height in inches
+#' @param n_panels Number of panels (drugs)
+#' @noRd
+panel_height <- function(height, n_panels) {
+  facets <- n_panels > 1
+  rows <- if (facets) ggplot2::wrap_dims(n_panels)[1] else 1
+  max((height - 0.9) / rows - if (facets) 0.25 else 0, 0.5)
+}
+
+
 #' Choices of the statistical test; each test names the summary it compares
 #' @noRd
 test_choices <- function() {

@@ -38,6 +38,7 @@ plot_distribution(
   unit = "patient",
   padj_method = "BH",
   hide_ns = FALSE,
+  panel_height = NULL,
   base_size = 12,
   base_family = ""
 )
@@ -122,6 +123,9 @@ background cohort if \code{NULL} and \code{comparisons} is given.}
 \item{test, unit, padj_method}{Passed to \code{\link[=compare_groups]{compare_groups()}}}
 
 \item{hide_ns}{Boolean indicating whether to omit non-significant brackets}
+
+\item{panel_height}{Height of one panel's plotting area in inches, used to
+space the brackets so their labels do not overlap; about 1.6 if \code{NULL}}
 
 \item{base_size}{Base font size}
 

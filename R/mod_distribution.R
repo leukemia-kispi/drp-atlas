@@ -515,6 +515,7 @@ mod_distribution_server <- function(id, cohort, meta) {
           add_boxplot = input$boxplot,
           stats = stats(),
           hide_ns = !isTRUE(input$show_ns),
+          panel_height = panel_height(fig()$height, length(group_drugs())),
           base_size = fig()$font,
           base_family = fig()$family
         )
