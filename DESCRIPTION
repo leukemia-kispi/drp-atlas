@@ -4,7 +4,7 @@ Title: Interactive Atlas of Ex Vivo Drug Response Profiles
 Version: 0.1.0
 Authors@R:
     person("Fabio", "Steffen",
-    email = "fabio.steffen@kispi.uzh.ch",
+    email = "fabio.steffen@uzh.ch",
     role = c("aut", "cre"),
     comment = c(ORCID = "0000-0001-8795-2212"))
 Description: A Shiny application to explore drug response profiles (DRP) from a
