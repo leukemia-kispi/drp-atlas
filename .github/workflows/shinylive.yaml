@@ -29,8 +29,9 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          # shinylive is pinned, see tools/build-shinylive.R
           extra-packages: |
-            any::shinylive
+            shinylive@0.3.0
             any::pkgload
             any::ragg
             any::munsell

@@ -171,8 +171,28 @@ template_params <- list(
     collapse = "\n"
   )
 )
+# Pin shinylive, which fixes the webR version: shinylive 0.5.0 (assets
+# 0.10.x, webR for R 4.6, ggplot2 4.0) stops in Safari with "Maximum call
+# stack size exceeded", while 0.3.0 (assets 0.9.1, webR for R 4.4) runs in
+# Safari, Chrome and Firefox. Without a pin, every shinylive release would
+# change the published build. The webR R version comes with the R package,
+# so pinning only the assets is not enough.
+shinylive_version <- "0.3.0"
+assets_version <- "0.9.1"
+if (packageVersion("shinylive") != shinylive_version) {
+  cli::cli_abort(c(
+    "This build needs shinylive {shinylive_version}, found \\
+    {packageVersion('shinylive')}.",
+    i = "Install it with {.code pak::pak(\"shinylive@{shinylive_version}\")}."
+  ))
+}
 export <- function() {
-  shinylive::export(app, out, template_params = template_params)
+  shinylive::export(
+    app,
+    out,
+    assets_version = assets_version,
+    template_params = template_params
+  )
 }
 
 unlink(out, recursive = TRUE)
