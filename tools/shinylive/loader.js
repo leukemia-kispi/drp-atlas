@@ -27,6 +27,12 @@
   var shown = 0; // percent on the bar, never decreases
   var lastProgress = Date.now();
   var lastError = null;
+  // failures R cannot recover from: report at once instead of waiting
+  var FATAL = /Maximum call stack|RangeError|out of memory|RuntimeError|Aborted\(/i;
+  var fatal = false;
+  var IOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var sizes = null; // package name -> bytes
   var totalBytes = 0;
   var loadedBytes = 0;
@@ -93,8 +99,15 @@
     var secs = Math.round((Date.now() - started) / 1000);
     el("drp-loader-time").textContent = secs + " s";
 
-    var stalled = Date.now() - lastProgress > STALL_MS;
+    var stalled = fatal || Date.now() - lastProgress > STALL_MS;
     el("drp-loader-stalled").hidden = !stalled;
+    if (fatal) {
+      el("drp-loader-stalled-text").textContent =
+        IOS && /call stack|RangeError/i.test(lastError || "")
+          ? "R ran out of memory for nested calls, which iPhones and iPads " +
+            "allow only little of. Please open the app on a computer."
+          : "The app could not start.";
+    }
     if (stalled && lastError) {
       el("drp-loader-error").textContent = lastError;
     }
@@ -126,15 +139,19 @@
     var text = String(arguments[0] || "");
     // R warnings are relayed as "preload error:" too; keep only errors
     if (/error/i.test(text) && !/^preload error:\s*(Warning|\s)/.test(text)) {
-      lastError = text.replace(/^preload error:\s*/, "");
+      setError(text.replace(/^preload error:\s*/, ""));
     }
     return error.apply(console, arguments);
   };
+  function setError(text) {
+    lastError = text;
+    if (FATAL.test(text)) fatal = true;
+  }
   window.addEventListener("error", function (e) {
-    lastError = e.message;
+    setError(e.message);
   });
   window.addEventListener("unhandledrejection", function (e) {
-    lastError = String((e.reason && e.reason.message) || e.reason);
+    setError(String((e.reason && e.reason.message) || e.reason));
   });
 
   // 2. package downloads reported by the service worker
