@@ -55,3 +55,7 @@ list_feature_versions(board)
 ```
 
 > The package uses semantic versioning: Major versions and minor versions for API changes, and patch versions for corrections or datasets updates.
+
+## License
+
+MIT, see [LICENSE.md](LICENSE.md).
