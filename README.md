@@ -1,6 +1,6 @@
 # DRP Atlas
 
-Shiny app to explore ex vivo drug response profiles (DRP). Visit [DRP-Atlas](https://leukemia-kispi.github.io/drp-atlas/)
+Shiny app to explore ex vivo drug response profiles (DRP). Visit [DRP-Atlas](https://leukemia-kispi.github.io/drp-atlas/) (works best with Firefox or Chrome)
 
 ## Views
 
