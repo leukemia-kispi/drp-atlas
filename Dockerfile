@@ -4,7 +4,7 @@ FROM rocker/r-ver:4.4.1
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libcurl4-openssl-dev libssl-dev libxml2-dev \
       libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev \
-      libpng-dev libcairo2-dev \
+      libpng-dev libcairo2-dev libuv1-dev \
       fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
