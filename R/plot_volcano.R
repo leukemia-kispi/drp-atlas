@@ -46,9 +46,9 @@ plot_volcano <- function(
   .group2,
   .cohort_mask = TRUE,
   metric = norm_logAUC,
-  test = "t.test",
-  padj_method = "fdr",
-  unit = "sample",
+  test = "wilcox.test",
+  padj_method = "BH",
+  unit = "patient",
   sig_level = 0.05,
   log2fc_level = 0.1,
   alpha = 0.7,
@@ -114,10 +114,11 @@ plot_volcano <- function(
   } else {
     "-log10(adj. p-value)"
   }
+  statistic <- stats$statistic[1] %||% "mean"
   x_lab <- if (effect_type == "log2FC") {
-    "log2FC (group 1 / group 2)"
+    sprintf("log2FC of %ss (group 1 / group 2)", statistic)
   } else {
-    "\u0394 mean (group 1 \u2212 group 2)"
+    sprintf("\u0394 %s (group 1 \u2212 group 2)", statistic)
   }
 
   g <- ggplot2::ggplot(

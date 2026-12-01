@@ -197,27 +197,17 @@ mod_distribution_ui <- function(id) {
             shiny::radioButtons(
               ns("test"),
               "Test",
-              choices = c(
-                "Wilcoxon rank sum" = "wilcox.test",
-                "Welch t-test" = "t.test"
-              )
+              choices = test_choices()
             ),
             shiny::radioButtons(
               ns("unit"),
               "Unit of analysis",
-              choices = c(
-                "Patient (median of samples)" = "patient",
-                "Sample" = "sample"
-              )
+              choices = unit_choices()
             ),
             shiny::selectInput(
               ns("padj"),
               "p-value adjustment",
-              choices = c(
-                "Benjamini-Hochberg" = "BH",
-                "Bonferroni" = "bonferroni",
-                "None" = "none"
-              )
+              choices = padj_choices()
             )
           ),
           figure_inputs(ns)
@@ -244,7 +234,7 @@ mod_distribution_ui <- function(id) {
         open = FALSE,
         class = "stats-accordion",
         bslib::accordion_panel(
-          "Group comparisons",
+          "Group comparisons per drug",
           icon = bsicons::bs_icon("table"),
           DT::DTOutput(ns("stats"))
         )
@@ -633,17 +623,19 @@ mod_distribution_server <- function(id, cohort, meta) {
         !is.null(s) && nrow(s) > 0,
         "No comparisons."
       ))
+      center <- center_label(s$statistic[1])
       s |>
         add_drug_annotations(cohort()) |>
         dplyr::relocate("biological_processes", .after = "drug_name") |>
         dplyr::arrange(.data$adj_p_value) |>
+        dplyr::select(-"statistic") |>
         dplyr::rename(
           Drug = "drug_name",
           Process = "biological_processes",
           `Group 1` = "group1",
           `Group 2` = "group2",
-          `Median 1` = "median1",
-          `Median 2` = "median2",
+          "{center} 1" := "center1",
+          "{center} 2" := "center2",
           p = "p_value",
           `adj. p` = "adj_p_value",
           ` ` = "p_signif"
@@ -655,8 +647,14 @@ mod_distribution_server <- function(id, cohort, meta) {
     export <- shiny::reactive({
       s <- stats_all()
       if (group_mode() && !is.null(s) && nrow(s) > 0) {
+        center <- s$statistic[1]
         return(
           s |>
+            dplyr::select(-"statistic") |>
+            dplyr::rename(
+              "{center}1" := "center1",
+              "{center}2" := "center2"
+            ) |>
             add_drug_annotations(cohort()) |>
             dplyr::mutate(
               biological_processes = dplyr::na_if(

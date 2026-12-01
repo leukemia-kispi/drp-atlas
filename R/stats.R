@@ -59,8 +59,11 @@ two_sample_p <- function(x, y, test) {
 #' @description
 #' Pairwise comparison of a metric between the levels of `x`, separately for
 #' each drug. This is the statistic behind the brackets of
-#' [plot_distribution()]; p-values are adjusted across all drugs and
-#' comparisons.
+#' [plot_distribution()] and, through [differential_response()], the
+#' volcano; p-values are adjusted across all drugs and comparisons.
+#'
+#' Each group is summarized by the statistic its test compares: the median
+#' for the Wilcoxon rank sum test, the mean for the t-test.
 #' @concept scoring
 #'
 #' @param tbl A \link[tibble]{tibble} as returned by [prepare_features()]
@@ -72,7 +75,9 @@ two_sample_p <- function(x, y, test) {
 #' @param unit `"patient"` (median per patient, default) or `"sample"`
 #' @param padj_method Multiple testing correction, see \link[stats]{p.adjust}
 #'
-#' @return A \link[tibble]{tibble} with one row per drug and comparison
+#' @return A \link[tibble]{tibble} with one row per drug and comparison:
+#'   group sizes `n1`, `n2`, group summaries `center1`, `center2` (the
+#'   `statistic`, median or mean), `p_value`, `adj_p_value` and `p_signif`
 #' @export
 compare_groups <- function(
   tbl,
@@ -107,8 +112,9 @@ compare_groups <- function(
     group2 = character(),
     n1 = integer(),
     n2 = integer(),
-    median1 = double(),
-    median2 = double(),
+    center1 = double(),
+    center2 = double(),
+    statistic = character(),
     p_value = double(),
     adj_p_value = double(),
     p_signif = character()
@@ -128,6 +134,8 @@ compare_groups <- function(
   groups <- as.character(data[[x_name]])
   group1 <- vapply(comparisons, \(pair) as.character(pair[[1]]), "")
   group2 <- vapply(comparisons, \(pair) as.character(pair[[2]]), "")
+  center <- test_statistic(test)
+  center_fn <- switch(center, median = stats::median, mean = mean)
   res <- vapply(
     by_drug,
     \(idx) {
@@ -141,8 +149,8 @@ compare_groups <- function(
           c(
             length(v1),
             length(v2),
-            if (length(v1)) stats::median(v1) else NA_real_,
-            if (length(v2)) stats::median(v2) else NA_real_,
+            if (length(v1)) center_fn(v1) else NA_real_,
+            if (length(v2)) center_fn(v2) else NA_real_,
             two_sample_p(v1, v2, test)
           )
         },
@@ -159,8 +167,9 @@ compare_groups <- function(
     group2 = rep(group2, times = n_drugs),
     n1 = as.integer(res[1, ]),
     n2 = as.integer(res[2, ]),
-    median1 = res[3, ],
-    median2 = res[4, ],
+    center1 = res[3, ],
+    center2 = res[4, ],
+    statistic = center,
     p_value = res[5, ]
   ) |>
     dplyr::mutate(
@@ -175,12 +184,14 @@ compare_groups <- function(
 #' @description
 #' For each drug, compare a metric between two freely defined sample groups:
 #' effect size, p-value, adjusted p-value and a sensitivity call. This is the
-#' statistic behind [plot_volcano()].
+#' statistic behind [plot_volcano()]; the tests are those of
+#' [compare_groups()].
 #'
-#' The effect size is the log2 fold change of the group means
-#' (group 1 / group 2) for non-negative metrics such as `norm_logAUC`.
-#' For metrics that can be zero or negative (`logEC50`) a ratio is not
-#' meaningful and the difference of the means is used instead.
+#' Groups are summarized by the statistic the test compares: the median for
+#' the Wilcoxon rank sum test, the mean for the t-test. The effect size is the
+#' log2 fold change of these summaries (group 1 / group 2) for non-negative
+#' metrics such as `norm_logAUC`. For metrics that can be zero or negative
+#' (`logEC50`) a ratio is not meaningful and their difference is used instead.
 #' @concept scoring
 #'
 #' @param tbl A \link[tibble]{tibble} as returned by [prepare_features()]
@@ -188,22 +199,26 @@ compare_groups <- function(
 #' Expressions returning a logical vector selecting the samples of each group.
 #' Samples matching both are assigned to group 1.
 #' @param metric <[`data-masking`][rlang::args_data_masking]> Metric column
-#' @param test `"t.test"` (Welch, default) or `"wilcox.test"`
+#' @param test `"wilcox.test"` (Wilcoxon rank sum, default) or `"t.test"`
+#'   (Welch)
 #' @param padj_method Multiple testing correction, see \link[stats]{p.adjust}
-#' @param unit `"sample"` (default) or `"patient"` (median per patient)
+#' @param unit `"patient"` (median per patient, default) or `"sample"`
 #' @param sig_level Significance level on the adjusted p-value
 #' @param log2fc_level Minimum absolute effect size for a sensitivity call
 #'
-#' @return A \link[tibble]{tibble} with one row per drug
+#' @return A \link[tibble]{tibble} with one row per drug: group sizes `n1`,
+#'   `n2`, group summaries `center1`, `center2` (the `statistic`, median or
+#'   mean), `effect` (of `effect_type`), `p_value`, `adj_p_value` and
+#'   `sensitivity`
 #' @export
 differential_response <- function(
   tbl,
   .group1,
   .group2,
   metric = norm_logAUC,
-  test = c("t.test", "wilcox.test"),
-  padj_method = "fdr",
-  unit = c("sample", "patient"),
+  test = c("wilcox.test", "t.test"),
+  padj_method = "BH",
+  unit = c("patient", "sample"),
   sig_level = 0.05,
   log2fc_level = 0.1
 ) {
@@ -219,32 +234,33 @@ differential_response <- function(
         .default = NA_character_
       )
     ) |>
-    dplyr::filter(!is.na(.data$group), !is.na(.data[[metric_name]])) |>
-    aggregate_response(metric_name, by = c("drug_name", "group"), unit = unit)
-
+    dplyr::filter(!is.na(.data$group), !is.na(.data[[metric_name]]))
   ratio <- nrow(data) > 0 && all(data[[metric_name]] >= 0)
 
-  data |>
-    dplyr::group_by(.data$drug_name) |>
-    dplyr::summarise(
-      n1 = sum(.data$group == "group1"),
-      n2 = sum(.data$group == "group2"),
-      mean1 = mean(.data[[metric_name]][.data$group == "group1"]),
-      mean2 = mean(.data[[metric_name]][.data$group == "group2"]),
-      p_value = two_sample_p(
-        .data[[metric_name]][.data$group == "group1"],
-        .data[[metric_name]][.data$group == "group2"],
-        test
-      ),
-      .groups = "drop"
+  compare_groups(
+    data,
+    x = group,
+    metric = !!rlang::sym(metric_name),
+    comparisons = list(c("group1", "group2")),
+    test = test,
+    unit = unit,
+    padj_method = "none"
+  ) |>
+    dplyr::select(
+      "drug_name",
+      "n1",
+      "n2",
+      "center1",
+      "center2",
+      "statistic",
+      "p_value"
     ) |>
     dplyr::mutate(
-      drug_name = as.character(.data$drug_name),
       n_total = .data$n1 + .data$n2,
       effect = if (ratio) {
-        log2(.data$mean1 / .data$mean2)
+        log2(.data$center1 / .data$center2)
       } else {
-        .data$mean1 - .data$mean2
+        .data$center1 - .data$center2
       },
       effect_type = if (ratio) "log2FC" else "difference"
     ) |>
@@ -263,4 +279,11 @@ differential_response <- function(
       )
     ) |>
     dplyr::arrange(.data$adj_p_value)
+}
+
+
+#' Statistic a test compares: median (Wilcoxon) or mean (t-test)
+#' @noRd
+test_statistic <- function(test) {
+  switch(test, wilcox.test = "median", t.test = "mean")
 }

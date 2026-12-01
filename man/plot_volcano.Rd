@@ -10,9 +10,9 @@ plot_volcano(
   .group2,
   .cohort_mask = TRUE,
   metric = norm_logAUC,
-  test = "t.test",
-  padj_method = "fdr",
-  unit = "sample",
+  test = "wilcox.test",
+  padj_method = "BH",
+  unit = "patient",
   sig_level = 0.05,
   log2fc_level = 0.1,
   alpha = 0.7,
@@ -41,11 +41,12 @@ restricting the samples considered for both groups}
 
 \item{metric}{<\code{\link[rlang:args_data_masking]{data-masking}}> Metric column}
 
-\item{test}{\code{"t.test"} (Welch, default) or \code{"wilcox.test"}}
+\item{test}{\code{"wilcox.test"} (Wilcoxon rank sum, default) or \code{"t.test"}
+(Welch)}
 
 \item{padj_method}{Multiple testing correction, see \link[stats]{p.adjust}}
 
-\item{unit}{\code{"sample"} (default) or \code{"patient"} (median per patient)}
+\item{unit}{\code{"patient"} (median per patient, default) or \code{"sample"}}
 
 \item{sig_level}{Significance level on the adjusted p-value}
 

@@ -9,9 +9,9 @@ differential_response(
   .group1,
   .group2,
   metric = norm_logAUC,
-  test = c("t.test", "wilcox.test"),
-  padj_method = "fdr",
-  unit = c("sample", "patient"),
+  test = c("wilcox.test", "t.test"),
+  padj_method = "BH",
+  unit = c("patient", "sample"),
   sig_level = 0.05,
   log2fc_level = 0.1
 )
@@ -25,27 +25,33 @@ Samples matching both are assigned to group 1.}
 
 \item{metric}{<\code{\link[rlang:args_data_masking]{data-masking}}> Metric column}
 
-\item{test}{\code{"t.test"} (Welch, default) or \code{"wilcox.test"}}
+\item{test}{\code{"wilcox.test"} (Wilcoxon rank sum, default) or \code{"t.test"}
+(Welch)}
 
 \item{padj_method}{Multiple testing correction, see \link[stats]{p.adjust}}
 
-\item{unit}{\code{"sample"} (default) or \code{"patient"} (median per patient)}
+\item{unit}{\code{"patient"} (median per patient, default) or \code{"sample"}}
 
 \item{sig_level}{Significance level on the adjusted p-value}
 
 \item{log2fc_level}{Minimum absolute effect size for a sensitivity call}
 }
 \value{
-A \link[tibble]{tibble} with one row per drug
+A \link[tibble]{tibble} with one row per drug: group sizes \code{n1},
+\code{n2}, group summaries \code{center1}, \code{center2} (the \code{statistic}, median or
+mean), \code{effect} (of \code{effect_type}), \code{p_value}, \code{adj_p_value} and
+\code{sensitivity}
 }
 \description{
 For each drug, compare a metric between two freely defined sample groups:
 effect size, p-value, adjusted p-value and a sensitivity call. This is the
-statistic behind \code{\link[=plot_volcano]{plot_volcano()}}.
+statistic behind \code{\link[=plot_volcano]{plot_volcano()}}; the tests are those of
+\code{\link[=compare_groups]{compare_groups()}}.
 
-The effect size is the log2 fold change of the group means
-(group 1 / group 2) for non-negative metrics such as \code{norm_logAUC}.
-For metrics that can be zero or negative (\code{logEC50}) a ratio is not
-meaningful and the difference of the means is used instead.
+Groups are summarized by the statistic the test compares: the median for
+the Wilcoxon rank sum test, the mean for the t-test. The effect size is the
+log2 fold change of these summaries (group 1 / group 2) for non-negative
+metrics such as \code{norm_logAUC}. For metrics that can be zero or negative
+(\code{logEC50}) a ratio is not meaningful and their difference is used instead.
 }
 \concept{scoring}

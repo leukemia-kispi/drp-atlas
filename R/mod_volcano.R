@@ -35,27 +35,17 @@ mod_volcano_ui <- function(id) {
           shiny::radioButtons(
             ns("test"),
             "Test",
-            choices = c(
-              "Welch t-test" = "t.test",
-              "Wilcoxon rank sum" = "wilcox.test"
-            )
+            choices = test_choices()
           ),
           shiny::radioButtons(
             ns("unit"),
             "Unit of analysis",
-            choices = c(
-              "Sample" = "sample",
-              "Patient (median of samples)" = "patient"
-            )
+            choices = unit_choices()
           ),
           shiny::selectInput(
             ns("padj"),
             "p-value adjustment",
-            choices = c(
-              "FDR (Benjamini-Hochberg)" = "fdr",
-              "Bonferroni" = "bonferroni",
-              "None" = "none"
-            )
+            choices = padj_choices()
           ),
           shiny::numericInput(
             ns("sig"),
@@ -107,7 +97,7 @@ mod_volcano_ui <- function(id) {
       open = FALSE,
       class = "stats-accordion",
       bslib::accordion_panel(
-        "Differential response per drug",
+        "Group 1 vs group 2 per drug",
         icon = bsicons::bs_icon("table"),
         DT::DTOutput(ns("stats"))
       )
@@ -360,16 +350,26 @@ mod_volcano_server <- function(id, cohort, meta, debounce_ms = 400) {
           group = factor(.data$group, levels = labels)
         ) |>
         dplyr::filter(!is.na(.data$group))
+      # the bracket shows the drug's test from the table, adjusted p included
+      row <- quiet(stats())
+      row <- row[row$drug_name == drug, ]
+      panel_stats <- tibble::tibble(
+        drug_name = drug,
+        group1 = labels[1],
+        group2 = labels[2],
+        n1 = row$n1,
+        n2 = row$n2,
+        p_value = row$p_value,
+        adj_p_value = row$adj_p_value,
+        p_signif = signif_stars(row$adj_p_value)
+      )
       p <- plot_distribution(
         data,
         x = group,
         metric = !!rlang::sym(input$metric),
         color_fill = group,
         palette = c("#C25539", "#694A82"),
-        comparisons = "all",
-        test = input$test,
-        unit = input$unit,
-        padj_method = "none",
+        stats = panel_stats,
         base_family = fig()$family
       ) +
         theme_app() +
@@ -378,27 +378,36 @@ mod_volcano_server <- function(id, cohort, meta, debounce_ms = 400) {
     })
 
     output$stats <- DT::renderDT({
-      quiet(stats()) |>
+      st <- quiet(stats())
+      center <- center_label(st$statistic[1])
+      st |>
+        dplyr::mutate(p_signif = signif_stars(.data$adj_p_value)) |>
         dplyr::select(
           Drug = "drug_name",
           Process = "biological_processes",
           n1 = "n1",
           n2 = "n2",
-          `Mean 1` = "mean1",
-          `Mean 2` = "mean2",
+          "{center} 1" := "center1",
+          "{center} 2" := "center2",
           Effect = "effect",
           p = "p_value",
           `adj. p` = "adj_p_value",
+          ` ` = "p_signif",
           Call = "sensitivity"
         ) |>
         stats_table()
     })
 
-    # CSV: drpr column names, the effect named after its type
+    # CSV: drpr column names, the summaries and effect named after their type
     export <- shiny::reactive({
       st <- stats()
       g <- groups()
-      effect <- if (st$effect_type[1] == "log2FC") "log2fc" else "mean_diff"
+      center <- st$statistic[1]
+      effect <- if (st$effect_type[1] == "log2FC") {
+        "log2fc"
+      } else {
+        paste0(center, "_diff")
+      }
       st |>
         dplyr::transmute(
           .data$drug_name,
@@ -411,8 +420,8 @@ mod_volcano_server <- function(id, cohort, meta, debounce_ms = 400) {
           group2 = g$label2,
           .data$n1,
           .data$n2,
-          .data$mean1,
-          .data$mean2,
+          "{center}1" := .data$center1,
+          "{center}2" := .data$center2,
           "{effect}" := .data$effect,
           .data$p_value,
           .data$adj_p_value,

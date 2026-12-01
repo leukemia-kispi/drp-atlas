@@ -31,12 +31,17 @@ compare. If \code{NULL}, all pairs of levels present in the data.}
 \item{padj_method}{Multiple testing correction, see \link[stats]{p.adjust}}
 }
 \value{
-A \link[tibble]{tibble} with one row per drug and comparison
+A \link[tibble]{tibble} with one row per drug and comparison:
+group sizes \code{n1}, \code{n2}, group summaries \code{center1}, \code{center2} (the
+\code{statistic}, median or mean), \code{p_value}, \code{adj_p_value} and \code{p_signif}
 }
 \description{
 Pairwise comparison of a metric between the levels of \code{x}, separately for
 each drug. This is the statistic behind the brackets of
-\code{\link[=plot_distribution]{plot_distribution()}}; p-values are adjusted across all drugs and
-comparisons.
+\code{\link[=plot_distribution]{plot_distribution()}} and, through \code{\link[=differential_response]{differential_response()}}, the
+volcano; p-values are adjusted across all drugs and comparisons.
+
+Each group is summarized by the statistic its test compares: the median
+for the Wilcoxon rank sum test, the mean for the t-test.
 }
 \concept{scoring}

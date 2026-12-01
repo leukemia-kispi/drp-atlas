@@ -31,7 +31,7 @@ test_that("volcano module combines several features per group", {
         metric = "norm_logAUC",
         test = "t.test",
         unit = "sample",
-        padj = "fdr",
+        padj = "BH",
         sig = 0.05,
         fc = 0.1
       )

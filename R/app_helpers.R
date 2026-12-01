@@ -485,6 +485,35 @@ follow_input <- function(input, id, trigger, value, update, ignoreInit = TRUE) {
 }
 
 
+#' Choices of the statistical test; each test names the summary it compares
+#' @noRd
+test_choices <- function() {
+  c(
+    "Wilcoxon rank sum (medians)" = "wilcox.test",
+    "Welch t-test (means)" = "t.test"
+  )
+}
+
+#' Choices of the unit of analysis
+#' @noRd
+unit_choices <- function() {
+  c("Patient (median of samples)" = "patient", "Sample" = "sample")
+}
+
+#' Choices of the p-value adjustment
+#' @noRd
+padj_choices <- function() {
+  c("Benjamini-Hochberg" = "BH", "Bonferroni" = "bonferroni", "None" = "none")
+}
+
+#' Column label of a group summary, e.g. "Median"
+#' @noRd
+center_label <- function(statistic) {
+  statistic <- statistic %||% "mean"
+  paste0(toupper(substring(statistic, 1, 1)), substring(statistic, 2))
+}
+
+
 #' Evaluate a reactive expression, turning a validation message into a
 #' silent stop so that only the main plot shows it
 #' @noRd
