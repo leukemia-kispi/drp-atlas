@@ -131,7 +131,9 @@ validate_features <- function(tbl) {
 board_features <- function(path = NULL) {
   path <- path %||%
     getOption("drpatlas.board") %||%
-    (if (nzchar(Sys.getenv("DRPATLAS_BOARD"))) Sys.getenv("DRPATLAS_BOARD")) %||%
+    (if (nzchar(Sys.getenv("DRPATLAS_BOARD"))) {
+      Sys.getenv("DRPATLAS_BOARD")
+    }) %||%
     system.file("board", package = PACKAGE)
   if (!nzchar(path) || !dir.exists(path)) {
     cli::cli_abort("Board folder {.path {path}} does not exist.")
