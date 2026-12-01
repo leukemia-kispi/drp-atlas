@@ -162,6 +162,8 @@ loader_dir <- file.path("tools", "shinylive")
 template_params <- list(
   title = "DRP Atlas",
   include_in_head = paste(
+    # an icon of its own, so browsers do not request a missing favicon.ico
+    '<link rel="icon" href="favicon.svg" type="image/svg+xml" />',
     '<link rel="stylesheet" href="loader.css" />',
     '<script src="loader.js"></script>',
     sep = "\n"
@@ -218,7 +220,10 @@ prune_unneeded(out, c(pkgs, extra))
 
 # loader files, the package sizes it measures progress by, and the
 # service worker addition that reports package downloads
-file.copy(file.path(loader_dir, c("loader.css", "loader.js")), out)
+file.copy(
+  file.path(loader_dir, c("loader.css", "loader.js", "favicon.svg")),
+  out
+)
 tgz <- list.files(
   file.path(out, "shinylive", "webr", "packages"),
   pattern = "[.]tgz$",
