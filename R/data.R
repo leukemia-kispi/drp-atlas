@@ -3,9 +3,9 @@
 #' @description
 #' Column specification of the feature CSV (one row per sample x drug x
 #' plate). Used to read and validate every
-#' dataset version. `biological_processes`, `rank_logEC50` and
-#' `pctl_norm_logAUC` were added in version 1.1.0, `drp_informed` and `risk`
-#' in version 1.2.0; they are optional.
+#' dataset version. `risk`, `drp_informed`, `biological_processes`,
+#' `rank_logEC50` and `pctl_norm_logAUC` were added in version 1.1.0; they are
+#' optional.
 #' @concept data
 #'
 #' @return A \link[readr]{cols} specification
